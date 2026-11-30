@@ -1,6 +1,6 @@
 # Generación Seersolar
 
-Herramienta personal para estimar la generación fotovoltaica en República Dominicana. Incluye entrada manual o biblioteca de paneles, ubicación por coordenadas de Google Maps o selección en el mapa, orientación por rumbos y flecha, mapa ampliado e informe PDF de una hoja A4 horizontal con identidad SEER solar.
+Herramienta personal para estimar la generación fotovoltaica en República Dominicana. Incluye entrada manual o biblioteca de paneles, ubicación por coordenadas de Google Maps o selección en el mapa, orientación por rumbos y flecha, mapa ampliado e informe PDF A4 horizontal con identidad SEER solar: resumen general y, cuando hay varias estructuras, una página adicional por estructura.
 
 ## Publicar gratis en Vercel
 
@@ -51,9 +51,9 @@ El gráfico y el informe usan azul `#4688BF` para meses normales, azul oscuro `#
 
 El servidor consulta PVGIS y valida los resultados antes de mostrarlos. Los parámetros del modelo y la base de radiación se definen en `lib/solar.ts`; la respuesta conserva versión, periodo, base y fecha del cálculo. La ubicación se envía a PVGIS para el cálculo; el mapa carga teselas de Esri u OpenStreetMap. Se requiere conexión a Internet y disponibilidad de esos servicios.
 
-El PDF se genera en el navegador con jsPDF, fuentes Ubuntu locales y una imagen cuadrada del lugar con punto de ubicación. Incluye orientación, inclinación, potencia instalada, pérdidas adicionales, promedios diario/mensual, generación anual, gráfico y tabla de los doce meses. No requiere impresora, servicios de PDF ni APIs pagadas.
+El PDF se genera en el navegador con jsPDF, fuentes Ubuntu locales y una imagen cuadrada del lugar con punto de ubicación. Incluye orientación, inclinación, potencia instalada, pérdidas adicionales, promedios diario/mensual, generación anual, gráfico y tabla de los doce meses. La primera página conserva el resumen de toda la instalación; si hay varias estructuras, las siguientes muestran esos mismos datos para cada estructura individual. Con una sola estructura sigue siendo una hoja. No requiere impresora, servicios de PDF ni APIs pagadas.
 
-El botón **Descargar PNG** exporta ese mismo informe horizontal como imagen de **3508 × 2480 píxeles**, con fondo blanco. PDF.js renderiza el PDF generado, por lo que conserva el mapa, la identidad, los colores y el desglose por planos. El PNG no tiene enlaces interactivos. Se prepara localmente en el navegador y no requiere Supabase ni un servicio de conversión externo.
+El botón **Descargar PNG** exporta una página del mismo informe horizontal como imagen de **3508 × 2480 píxeles**, con fondo blanco. Cuando hay varias estructuras, un selector permite descargar el resumen general o el detalle de una estructura. PDF.js renderiza la página elegida del PDF generado, conservando mapa, identidad, colores y datos. El PNG no tiene enlaces interactivos. Se prepara localmente en el navegador y no requiere Supabase ni un servicio de conversión externo.
 
 La estimación representa producción fotovoltaica, no energía efectivamente entregada a cargas, exportada a red o almacenada en baterías. No simula autonomía, despacho híbrido, cortes, sombras cercanas/entre filas ni recorte específico del inversor. El modelo térmico es genérico: los coeficientes eléctricos y térmicos de las fichas se guardan como referencia y no sustituyen automáticamente los de PVGIS. No se garantiza la producción real.
 

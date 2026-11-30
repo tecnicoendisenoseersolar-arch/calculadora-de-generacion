@@ -1,4 +1,5 @@
 import {directionName} from "./location";
+import type {jsPDF as PdfDocument} from "jspdf";
 import {installedPower,panelCount,productionLevels,productionColors,type Installation,type Result} from "./installation";
 export type SolarReportResult=Result;
 type Assets={map:string;logo:string;fontRegular:string;fontBold:string};
@@ -7,16 +8,25 @@ export async function createReportPdf(inputs:Installation,result:SolarReportResu
  if(result.monthly.length!==12||!Number.isFinite(result.annual))throw new Error("Faltan resultados mensuales para generar el informe.");
  const {jsPDF}=await import("jspdf"),doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4",compress:true});
  doc.addFileToVFS("Ubuntu-Regular.ttf",assets.fontRegular);doc.addFont("Ubuntu-Regular.ttf","Ubuntu","normal");doc.addFileToVFS("Ubuntu-Bold.ttf",assets.fontBold);doc.addFont("Ubuntu-Bold.ttf","Ubuntu","bold");
+ const groups=inputs.groups&&inputs.groups.length>1?inputs.groups:[];
+ const details=groups.map(group=>{const detail=result.groups?.find(r=>r.id===group.id);if(!detail||detail.result.monthly.length!==12)throw new Error(`Falta el detalle de «${group.label}». Vuelve a calcular antes de descargar el informe.`);return {group,detail};});
+ doc.setProperties({title:`${inputs.name} | Generación Seersolar`,author:"SEER solar",subject:"Estimación de generación fotovoltaica",creator:"Generación Seersolar"});
+ drawReportPage(doc,inputs,result,assets);
+ for(const {group,detail} of details){doc.addPage("a4","landscape");drawReportPage(doc,{...inputs,...group,name:group.label,groups:undefined},detail.result,assets,inputs.name);}
+ const total=doc.getNumberOfPages();
+ for(let page=1;page<=total;page++){doc.setPage(page);doc.setFont("Ubuntu","normal");doc.setFontSize(7);doc.setTextColor("#596271");doc.text(`Informe técnico · ${page} / ${total}`,285,205,{align:"right"});}
+ return doc;
+}
+function drawReportPage(doc:PdfDocument,inputs:Installation,result:SolarReportResult,assets:Assets,projectName?:string){
  const navy="#051D97",blue="#4688BF",orange="#FFA300",ink="#202B44",muted="#596271",line="#DFE3EE";
  const f=(n:number,d=0)=>new Intl.NumberFormat("es-DO",{maximumFractionDigits:d}).format(n);
  const text=(value:string,x:number,y:number,size=9,color=ink,bold=false,align:"left"|"right"|"center"="left")=>{doc.setFont("Ubuntu",bold?"bold":"normal");doc.setFontSize(size);doc.setTextColor(color);doc.text(value,x,y,{align});};
  const rule=(x:number,y:number,w:number)=>{doc.setDrawColor(line);doc.setLineWidth(.2);doc.line(x,y,x+w,y);};
- doc.setProperties({title:`${inputs.name} | Generación Seersolar`,author:"SEER solar",subject:"Estimación de generación fotovoltaica",creator:"Generación Seersolar"});
  doc.setFillColor(orange);doc.rect(0,0,297,2.4,"F");doc.addImage(assets.logo,"PNG",12,8,42,18);
  let titleSize=19;doc.setFont("Ubuntu","bold");doc.setFontSize(titleSize);let title=doc.splitTextToSize(inputs.name||"Instalación solar",151) as string[];
  while(title.length>2&&titleSize>12){titleSize--;doc.setFontSize(titleSize);title=doc.splitTextToSize(inputs.name,151) as string[];}
  text(title[0]||"Instalación solar",62,14,titleSize,navy,true);if(title[1])text(title[1],62,21,titleSize,navy,true);
- text("Informe de generación solar estimada",62,title.length>1?28:23,9,muted);
+ doc.setFont("Ubuntu","normal");doc.setFontSize(9);const subtitle=projectName?`Detalle de estructura · ${projectName}`:"Informe de generación solar estimada";text((doc.splitTextToSize(subtitle,151) as string[])[0],62,title.length>1?28:23,9,muted);
  text(inputs.groups&&inputs.groups.length>1?`${panelCount(inputs)} paneles · ${inputs.groups.length} planos`:`${inputs.panels} paneles × ${f(Number(inputs.watts),1)} W`,285,13,11,navy,true,"right");text(`${f(installedPower(inputs),2)} kWp instalados`,285,21,10,muted,false,"right");rule(12,33,273);
  // Left panel: the reference map deliberately contains only the location point.
  text("Ubicación de la instalación",12,41,11,navy,true);doc.addImage(assets.map,"JPEG",12,45,84,84);doc.setDrawColor(line);doc.rect(12,45,84,84);
@@ -48,8 +58,7 @@ export async function createReportPdf(inputs:Installation,result:SolarReportResu
  rule(12,190,273);const date=new Date(result.calculatedAt).toLocaleDateString("es-DO",{timeZone:"America/Santo_Domingo"});
  text(`Fuente: PVGIS ${result.version||"5.3"} / ${result.database}, periodo ${result.start}-${result.end}. Cálculo: ${date}. ${result.variability!=null?`Variación interanual: ${f(result.variability,1)} kWh (desviación estándar).`:"Total: suma de los planos independientes; variación interanual conjunta no estimada."}`,12,195,7.1,muted);
  text("Estimación de referencia, no garantía. No incluye sombras cercanas o entre filas, recorte específico del inversor, baterías ni cortes de red. Modelo térmico genérico.",12,200,7.1,muted);
- text("Generación Seersolar",12,205,7,navy,true);text("Informe técnico · 1 / 1",285,205,7,muted,false,"right");
- return doc;
+ text("Generación Seersolar",12,205,7,navy,true);
 }
 function toBase64(bytes:ArrayBuffer){let out="";const view=new Uint8Array(bytes);for(let i=0;i<view.length;i+=8192)out+=String.fromCharCode(...view.subarray(i,i+8192));return btoa(out);}
 export async function loadReportAssets(map:string):Promise<Assets>{
