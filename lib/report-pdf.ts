@@ -1,0 +1,55 @@
+import {directionName} from "./location";
+export type SolarReportResult={annual:number;daily:number;monthly:{month:number;energy:number;daily:number;irradiation:number}[];database:string;start:number;end:number;variability:number;calculatedAt:string;version?:string;model?:string;panelType?:string};
+type Assets={map:string;logo:string;fontRegular:string;fontBold:string};
+export async function createReportPdf(inputs:Record<string,string>,result:SolarReportResult,assets:Assets){
+ if(!assets.map.startsWith("data:image/jpeg;base64,"))throw new Error("Espera a que cargue la imagen de ubicación.");
+ if(result.monthly.length!==12||!Number.isFinite(result.annual))throw new Error("Faltan resultados mensuales para generar el informe.");
+ const {jsPDF}=await import("jspdf"),doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4",compress:true});
+ doc.addFileToVFS("Ubuntu-Regular.ttf",assets.fontRegular);doc.addFont("Ubuntu-Regular.ttf","Ubuntu","normal");doc.addFileToVFS("Ubuntu-Bold.ttf",assets.fontBold);doc.addFont("Ubuntu-Bold.ttf","Ubuntu","bold");
+ const navy="#051D97",blue="#4688BF",orange="#FFA300",ink="#202B44",muted="#596271",line="#DFE3EE";
+ const f=(n:number,d=0)=>new Intl.NumberFormat("es-DO",{maximumFractionDigits:d}).format(n);
+ const text=(value:string,x:number,y:number,size=9,color=ink,bold=false,align:"left"|"right"|"center"="left")=>{doc.setFont("Ubuntu",bold?"bold":"normal");doc.setFontSize(size);doc.setTextColor(color);doc.text(value,x,y,{align});};
+ const rule=(x:number,y:number,w:number)=>{doc.setDrawColor(line);doc.setLineWidth(.2);doc.line(x,y,x+w,y);};
+ doc.setProperties({title:`${inputs.name} | Generación Seersolar`,author:"SEER solar",subject:"Estimación de generación fotovoltaica",creator:"Generación Seersolar"});
+ doc.setFillColor(orange);doc.rect(0,0,297,2.4,"F");doc.addImage(assets.logo,"PNG",12,8,42,18);
+ let titleSize=19;doc.setFont("Ubuntu","bold");doc.setFontSize(titleSize);let title=doc.splitTextToSize(inputs.name||"Instalación solar",151) as string[];
+ while(title.length>2&&titleSize>12){titleSize--;doc.setFontSize(titleSize);title=doc.splitTextToSize(inputs.name,151) as string[];}
+ text(title[0]||"Instalación solar",62,14,titleSize,navy,true);if(title[1])text(title[1],62,21,titleSize,navy,true);
+ text("Informe de generación solar estimada",62,title.length>1?28:23,9,muted);
+ text(`${inputs.panels} paneles × ${f(Number(inputs.watts),1)} W`,285,13,11,navy,true,"right");text(`${f(Number(inputs.panels)*Number(inputs.watts)/1000,2)} kWp instalados`,285,21,10,muted,false,"right");rule(12,33,273);
+ // Left panel: the reference map deliberately contains only the location point.
+ text("Ubicación de la instalación",12,41,11,navy,true);doc.addImage(assets.map,"JPEG",12,45,84,84);doc.setDrawColor(line);doc.rect(12,45,84,84);
+ const coordinates=`${Number(inputs.lat).toFixed(7)}, ${Number(inputs.lon).toFixed(7)}`;
+ text(coordinates,12,135,8.3,navy,true);doc.link(12,131,84,6,{url:`https://www.google.com/maps?q=${encodeURIComponent(inputs.lat+","+inputs.lon)}`});text("Abrir ubicación en Google Maps",12,140,7.5,muted);
+ text("Panel y configuración",12,149,10,navy,true);
+ doc.setFontSize(8);doc.setFont("Ubuntu","bold");const panelLines=doc.splitTextToSize(inputs.panelName||"Panel introducido manualmente",84) as string[];
+ const panelText=panelLines.slice(0,3);panelText.forEach((value,i)=>text(value,12,154+i*3.7,8,ink,true));
+ const afterPanel=154+panelText.length*3.7;
+ const types:Record<string,string>={mono:"Monocristalino monofacial",poly:"Policristalino monofacial",bifacial:"Bifacial de silicio cristalino"};
+ text(types[inputs.panelType]||"Silicio cristalino",12,afterPanel+1,8,muted);
+ text(`Orientación: ${directionName(Number(inputs.azimuth))} · ${f(Number(inputs.azimuth),1)}°`,12,afterPanel+6,8.3);text(`Inclinación: ${inputs.tilt}° desde la horizontal`,12,afterPanel+11,8.3);
+ text(`Pérdidas adicionales: ${inputs.loss} %`,12,afterPanel+16,8.3);
+ if(inputs.panelType==="bifacial")text(`Bifacialidad: ${inputs.bifaciality} % · albedo: ${inputs.albedo}`,12,afterPanel+21,7.3,muted);
+ // Three clearly separated indicators, followed by the monthly chart.
+ const stats=[{label:"Promedio mensual",value:f(result.annual/12),unit:"kWh/mes"},{label:"Promedio diario",value:f(result.daily,1),unit:"kWh/día"},{label:"Generación anual",value:f(result.annual),unit:"kWh/año"}];
+ stats.forEach((s,i)=>{const x=106+i*61;doc.setFillColor(i===2?navy:"#F1F4FC");doc.roundedRect(x,40,57,31,2,2,"F");text(s.label,x+4,47,8.5,i===2?"#FFFFFF":muted);text(s.value,x+4,58,22,i===2?"#FFFFFF":navy,true);text(s.unit,x+4,66,8,i===2?"#FFFFFF":muted);});
+ text("Producción mes a mes",106,81,10,navy,true);text("kWh / mes",285,81,7.5,muted,false,"right");
+ const chartX=106,chartY=90,chartW=179,baseline=139,chartH=42,max=Math.max(...result.monthly.map(m=>m.energy)),monthShort=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+ for(let i=0;i<4;i++)rule(chartX,baseline-i*14,chartW);
+ result.monthly.forEach((m,i)=>{const cell=chartW/12,x=chartX+i*cell+2.2,h=m.energy/max*chartH;doc.setFillColor(i===5?orange:i%3===2?navy:blue);doc.roundedRect(x,baseline-h,cell-4.4,h,1,1,"F");text(f(m.energy),x+(cell-4.4)/2,baseline-h-2,6.9,muted,false,"center");text(monthShort[m.month-1],x+(cell-4.4)/2,144,7.1,muted,false,"center");});
+ // Two six-month tables keep all 12 exact monthly values on one landscape page.
+ const monthFull=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+ for(let side=0;side<2;side++){const x=106+side*92;text("Mes",x,154,7.5,navy,true);text("kWh/mes",x+57,154,7.5,navy,true,"right");text("kWh/día",x+86,154,7.5,navy,true,"right");rule(x,156,86);for(let i=0;i<6;i++){const m=result.monthly[side*6+i],y=161+i*4.7;text(monthFull[m.month-1],x,y,7.5);text(f(m.energy,1),x+57,y,7.5,ink,false,"right");text(f(m.daily,1),x+86,y,7.5,ink,false,"right");rule(x,y+1.3,86);}}
+ rule(12,190,273);const date=new Date(result.calculatedAt).toLocaleDateString("es-DO",{timeZone:"America/Santo_Domingo"});
+ text(`Fuente: PVGIS ${result.version||"5.3"} / ${result.database}, periodo ${result.start}-${result.end}. Cálculo: ${date}. Variación interanual: ${f(result.variability,1)} kWh (desviación estándar).`,12,195,7.1,muted);
+ text("Estimación de referencia, no garantía. No incluye sombras cercanas o entre filas, recorte específico del inversor, baterías ni cortes de red. Modelo térmico genérico.",12,200,7.1,muted);
+ text("Generación Seersolar",12,205,7,navy,true);text("Informe técnico · 1 / 1",285,205,7,muted,false,"right");
+ return doc;
+}
+function toBase64(bytes:ArrayBuffer){let out="";const view=new Uint8Array(bytes);for(let i=0;i<view.length;i+=8192)out+=String.fromCharCode(...view.subarray(i,i+8192));return btoa(out);}
+export async function loadReportAssets(map:string):Promise<Assets>{
+ const load=async(url:string)=>{const r=await fetch(url);if(!r.ok)throw new Error("No se pudieron cargar los recursos del informe. Reintenta la descarga.");return r;};
+ const [logoText,regular,bold]=await Promise.all([(await load("/seersolar-logo.svg")).text(),(await load("/fonts/ubuntu-400.ttf")).arrayBuffer(),(await load("/fonts/ubuntu-700.ttf")).arrayBuffer()]);
+ const logo=await new Promise<string>((resolve,reject)=>{const image=new Image();image.onload=()=>{const canvas=document.createElement("canvas");canvas.width=680;canvas.height=290;const ctx=canvas.getContext("2d");if(!ctx){reject(new Error("No se pudo preparar el logotipo."));return;}ctx.fillStyle="#fff";ctx.fillRect(0,0,680,290);ctx.drawImage(image,0,0,680,290);resolve(canvas.toDataURL("image/png"));};image.onerror=()=>reject(new Error("No se pudo cargar el logotipo."));image.src="data:image/svg+xml;base64,"+btoa(logoText);});
+ return {map,logo,fontRegular:toBase64(regular),fontBold:toBase64(bold)};
+}

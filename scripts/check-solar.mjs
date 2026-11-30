@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {validateInputs,solarUrl,normalizeResult} from '../lib/solar.ts';
+const base={lat:'18.4861',lon:'-69.9312',panels:'10',watts:'550',azimuth:'180',tilt:'18',loss:'14',mounting:'free'};
+for(const azimuth of [0,90,180,270,360])assert.equal(new URL(solarUrl(validateInputs({...base,azimuth}))).searchParams.get('surface_orientation'),String(azimuth));
+assert.equal(new URL(solarUrl(validateInputs(base))).searchParams.get('peak-power'),'5.5');
+assert.equal(new URL(solarUrl(validateInputs(base))).searchParams.get('system_efficiency'),'0.86');
+const bifacial={...base,panelType:'bifacial',bifaciality:'70',albedo:'0.2',moduleHeight:'1',moduleLength:'2'};
+const bifacialParams=new URL(solarUrl(validateInputs(bifacial))).searchParams;
+assert.equal(bifacialParams.get('bifacialy_factor'),'0.7');
+assert.equal(bifacialParams.get('photovoltaic_module_type'),'Bi-Facial');
+assert.equal(bifacialParams.get('peak-power'),'5.5');
+assert.throws(()=>validateInputs({...bifacial,mounting:'building'}));
+assert.throws(()=>validateInputs({...bifacial,bifaciality:'101'}));
+assert.throws(()=>validateInputs({...bifacial,albedo:'2'}));
+assert.throws(()=>validateInputs({...bifacial,moduleHeight:'0'}));
+assert.equal(new URL(solarUrl(validateInputs({...base,panelType:'poly'}))).searchParams.get('photovoltaic_module'),'cSi:Free standing');
+assert.equal(new URL(solarUrl(validateInputs({...base,siliconModel:'modern'}))).searchParams.get('photovoltaic_module'),'cSi:Free standing 2025');
+for(const change of [{lat:''},{lon:'0'},{panels:'1.5'},{panels:'-2'},{watts:'NaN'},{tilt:91},{azimuth:361},{loss:-1},{mounting:'other'}])assert.throws(()=>validateInputs({...base,...change}));
+assert.throws(()=>normalizeResult({}));
+const fixture={statistics:{yearly_average_energy:{value:1200,units:'kWh'},monthly_energy_summary:{value:Array(12).fill(100),units:'kWh'},monthly_global_inclined_irradiance_before_reflectivity_summary:{value:Array(12).fill(150),units:'kWh/m²'},year_to_year_energy_variability:{value:20000,units:'Wh'},start:'2014-01-01',end:'2025-12-31',count:105192},metadata:{input_query_parameters:{photovoltaic_module:'cSi:Free standing',photovoltaic_module_type:'Mono-Facial'}},photovoltaic_performance:{mount_type:'Free standing'}};
+assert.equal(normalizeResult(fixture).annual,1200);
+assert.equal(normalizeResult(fixture).variability,20);
+assert.throws(()=>normalizeResult({...fixture,statistics:{...fixture.statistics,yearly_average_energy:{value:1000,units:'kWh'}}}));
+console.log('PASS: orientación, kWp, validación de entradas y coherencia de resultados.');
+if(process.argv.includes('--live')){
+ const data=await fetch(solarUrl(validateInputs(base)),{signal:AbortSignal.timeout(45000)}).then(r=>{assert.equal(r.status,200);return r.json();});
+ const result=normalizeResult(data);assert.equal(result.monthly.length,12);assert.equal(result.database,'ERA5');assert.ok(result.annual>0);
+ const doubled=normalizeResult(await fetch(solarUrl(validateInputs({...base,panels:'20'})),{signal:AbortSignal.timeout(45000)}).then(r=>r.json()));
+ assert.ok(Math.abs(doubled.annual/result.annual-2)<.005);
+ const rearZero=normalizeResult(await fetch(solarUrl(validateInputs({...bifacial,bifaciality:'0'})),{signal:AbortSignal.timeout(45000)}).then(r=>r.json()));
+ assert.ok(Math.abs(rearZero.annual/result.annual-1)<.005);
+ const rear=normalizeResult(await fetch(solarUrl(validateInputs(bifacial)),{signal:AbortSignal.timeout(45000)}).then(r=>r.json()));assert.ok(rear.annual>rearZero.annual);
+ console.log(JSON.stringify({live:'PASS',annual_kWh:result.annual,daily_kWh:result.daily,period:[result.start,result.end],double_capacity_kWh:doubled.annual,bifacial_zero:rearZero.annual,bifacial:rear.annual}));
+}
