@@ -1,0 +1,9 @@
+work/
+outputs/
+node_modules/
+.next/
+.git/
+.env*
+!.env.example
+*.tsbuildinfo
+*.log
