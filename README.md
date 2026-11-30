@@ -53,6 +53,8 @@ El servidor consulta PVGIS y valida los resultados antes de mostrarlos. Los par�
 
 El PDF se genera en el navegador con jsPDF, fuentes Ubuntu locales y una imagen cuadrada del lugar con punto de ubicación. Incluye orientación, inclinación, potencia instalada, pérdidas adicionales, promedios diario/mensual, generación anual, gráfico y tabla de los doce meses. No requiere impresora, servicios de PDF ni APIs pagadas.
 
+El botón **Descargar PNG** exporta ese mismo informe horizontal como imagen de **3508 × 2480 píxeles**, con fondo blanco. PDF.js renderiza el PDF generado, por lo que conserva el mapa, la identidad, los colores y el desglose por planos. El PNG no tiene enlaces interactivos. Se prepara localmente en el navegador y no requiere Supabase ni un servicio de conversión externo.
+
 La estimación representa producción fotovoltaica, no energía efectivamente entregada a cargas, exportada a red o almacenada en baterías. No simula autonomía, despacho híbrido, cortes, sombras cercanas/entre filas ni recorte específico del inversor. El modelo térmico es genérico: los coeficientes eléctricos y térmicos de las fichas se guardan como referencia y no sustituyen automáticamente los de PVGIS. No se garantiza la producción real.
 
 Los paneles bifaciales usan parámetros específicos editables. El factor de bifacialidad de las fichas iniciales no está confirmado; el 70 % es un supuesto visible y editable, no un dato atribuido al fabricante. No se suman las ganancias comerciales de 5/15/25 % a la potencia STC.
