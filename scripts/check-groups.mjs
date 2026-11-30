@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {initial,normalizeInstallation,installedPower,panelCount,productionLevels} from '../lib/installation.ts';
+import {validateInstallation,calculateGroups,combineGroups} from '../lib/solar.ts';
+const east={...initial,id:'east',label:'Plano este',panels:'6',watts:'500',azimuth:'90'},west={...east,id:'west',label:'Plano oeste',panels:'4',watts:'600',azimuth:'270'};
+const input={...initial,groups:[east,west]};
+assert.equal(installedPower(input),5.4);assert.equal(panelCount(input),10);
+assert.equal(normalizeInstallation(initial).groups.length,1);assert.equal(normalizeInstallation(input).groups[1].azimuth,'270');
+const parsed=validateInstallation(input);assert.deepEqual(parsed.map(g=>g.input.azimuth),[90,270]);
+for(const groups of [[],Array(5).fill(east),[east,{...west,id:'east'}],[east,{...west,tilt:'100'}],[{...east,label:''}]])assert.throws(()=>validateInstallation({...input,groups}));
+const make=(value,irradiation)=>({annual:value*12,daily:value*12/365,variability:12,monthly:Array.from({length:12},(_,i)=>({month:i+1,energy:value,daily:value/30,irradiation})),database:'ERA5',version:'6',model:'cSi:Free standing',panelType:'Mono-Facial',start:2014,end:2025,calculatedAt:'2026-11-30T12:00:00Z'});
+const calls=[];const result=await calculateGroups(parsed,async g=>{calls.push(g.azimuth);return g.azimuth===90?make(100,80):make(200,100);});
+assert.deepEqual(calls.sort((a,b)=>a-b),[90,270]);assert.equal(result.annual,3600);assert.equal(result.monthly[5].energy,300);assert.ok(Math.abs(result.monthly[5].irradiation-(80*3+100*2.4)/5.4)<1e-8);assert.equal(result.variability,null);assert.equal(result.groups[1].result.annual,2400);
+const single=await calculateGroups([parsed[0]],async()=>make(100,80));assert.equal(single.variability,12);
+await assert.rejects(calculateGroups(parsed,async g=>{if(g.azimuth===270)throw new Error('Sin datos');return make(100,80);}),/Plano oeste: Sin datos/);
+assert.throws(()=>combineGroups([{...result.groups[0]},{...result.groups[1],result:{...make(100,80),database:'different'}}]));
+assert.deepEqual(productionLevels([{energy:200},{energy:100},{energy:300},{energy:200}]),['normal','minimum','maximum','normal']);
+assert.deepEqual(productionLevels([{energy:100},{energy:100}]),['normal','normal']);assert.deepEqual(productionLevels([{energy:100},{energy:200},{energy:200}]),['minimum','maximum','maximum']);
+console.log('PASS: planos este/oeste independientes, suma mensual/anual, potencia total, migración, errores sin total parcial y colores por extremos reales.');

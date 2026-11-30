@@ -31,6 +31,14 @@ Según su [plan Free](https://supabase.com/pricing), ofrece 500 MB de base de da
 
 ## Cálculos y fuentes
 
+### Varios planos en un proyecto
+
+En **Paneles solares → Estructura este / oeste** se crean dos planos orientados a 90° y 270°. Cada plano mantiene su propia cantidad de paneles: revisa las cantidades para no duplicar la instalación. Puedes añadir hasta cuatro planos, con modelos de panel, potencias, inclinaciones, pérdidas y parámetros bifaciales independientes. La ubicación es común al proyecto. La flecha del mapa corresponde al plano que estás editando.
+
+PVGIS calcula cada plano por separado; el resultado total suma las energías mensuales y anuales. No se promedian las orientaciones. El rendimiento específico total usa la potencia instalada sumada. La desviación interanual conjunta no se muestra porque no se conoce la covarianza entre planos. La tabla por plano, el CSV, el PDF, los proyectos y los respaldos conservan el desglose. Los proyectos antiguos de un solo plano siguen abriendo.
+
+El gráfico y el informe usan azul `#4688BF` para meses normales, azul oscuro `#051D97` para todos los meses empatados en el máximo y amarillo `#F7C738` para los empatados en el mínimo. Si todos los meses son iguales, todos permanecen azules. La leyenda y los valores dan significado a los colores.
+
 El servidor consulta PVGIS y valida los resultados antes de mostrarlos. Los parámetros del modelo y la base de radiación se definen en `lib/solar.ts`; la respuesta conserva versión, periodo, base y fecha del cálculo. La ubicación se envía a PVGIS para el cálculo; el mapa carga teselas de Esri u OpenStreetMap. Se requiere conexión a Internet y disponibilidad de esos servicios.
 
 El PDF se genera en el navegador con jsPDF, fuentes Ubuntu locales y una imagen cuadrada del lugar con punto de ubicación. Incluye orientación, inclinación, potencia instalada, pérdidas adicionales, promedios diario/mensual, generación anual, gráfico y tabla de los doce meses. No requiere impresora, servicios de PDF ni APIs pagadas.
@@ -60,6 +68,6 @@ Las pruebas comprueban coordenadas, proyección del mapa, orientación, validaci
 
 ## Identidad y componentes
 
-Colores SEER solar: azul `#051D97`, azul claro `#4688BF`, naranja `#FFA300`, amarillo `#F7C738` y gris `#929497`. Tipografía Ubuntu con licencia en `public/fonts/UFL.txt`. Interfaz responsive con foco visible, controles de teclado y respeto a la preferencia de movimiento reducido.
+Colores SEER solar: azul `#051D97`, azul claro `#4688BF`, naranja `#FFA300`, amarillo `#F7C738` y gris `#929497`. Manrope para títulos y cifras, e Inter para texto de la interfaz, alojadas localmente con sus licencias OFL en `public/fonts`. El PDF conserva Ubuntu y el formato A4 horizontal aprobado. Interfaz responsive con foco visible, controles de teclado y respeto a la preferencia de movimiento reducido.
 
 Next.js y React; iconos Lucide; pdfjs-dist para lectura asistida de fichas; jsPDF para informes. Las dependencias conservan sus propias licencias. El logotipo y las fichas técnicas pertenecen a sus titulares.

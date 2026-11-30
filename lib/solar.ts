@@ -1,3 +1,26 @@
+export function validateInstallation(value:unknown){
+ if(!value||typeof value!=="object")throw new Error("Introduce los datos de la instalación.");
+ const body=value as Record<string,unknown>,raw=body.groups===undefined?[{...body,id:"principal",label:"Plano principal"}]:body.groups;
+ if(!Array.isArray(raw)||raw.length<1||raw.length>4)throw new Error("Añade entre 1 y 4 grupos de paneles por proyecto.");
+ const ids=new Set<string>();
+ return raw.map((value,index)=>{if(!value||typeof value!=="object")throw new Error(`Revisa el grupo ${index+1}.`);const g=value as Record<string,unknown>,id=g.id,label=g.label;
+ if(typeof id!=="string"||!/^[a-zA-Z0-9-]{1,60}$/.test(id)||ids.has(id))throw new Error("Los grupos deben tener identificadores únicos válidos.");ids.add(id);
+ if(typeof label!=="string"||!label.trim()||label.length>40)throw new Error(`Introduce un nombre de hasta 40 caracteres para el grupo ${index+1}.`);
+ try{return {id,label:label.trim(),input:validateInputs({...g,lat:body.lat,lon:body.lon})};}catch(e){throw new Error(`${label}: ${e instanceof Error?e.message:"revisa los datos."}`);}
+ });
+}
+type SingleResult=ReturnType<typeof normalizeResult>;
+export function combineGroups(groups:{id:string;label:string;power:number;result:SingleResult}[]){
+ if(!groups.length)throw new Error("No hay grupos calculados.");const first=groups[0].result;
+ if(groups.some(g=>g.result.database!==first.database||g.result.start!==first.start||g.result.end!==first.end||g.result.version!==first.version))throw new Error("Los grupos deben usar la misma fuente y periodo solar.");
+ const sum=(fn:(r:SingleResult)=>number)=>groups.reduce((total,g)=>total+fn(g.result),0),power=groups.reduce((total,g)=>total+g.power,0);
+ return {...first,annual:sum(r=>r.annual),daily:sum(r=>r.daily),variability:groups.length===1?first.variability:null,model:groups.length===1?first.model:"Varios planos independientes",panelType:groups.length===1?first.panelType:"Mixed",monthly:first.monthly.map((m,i)=>({...m,energy:sum(r=>r.monthly[i].energy),daily:sum(r=>r.monthly[i].daily),irradiation:groups.reduce((total,g)=>total+g.result.monthly[i].irradiation*g.power,0)/power})),groups};
+}
+export async function calculateGroups(groups:ReturnType<typeof validateInstallation>,load:(input:ReturnType<typeof validateInputs>)=>Promise<SingleResult>){
+ const results:Array<{id:string;label:string;power:number;result:SingleResult}>=new Array(groups.length);let cursor=0;
+ await Promise.all(Array.from({length:Math.min(2,groups.length)},async()=>{while(cursor<groups.length){const index=cursor++,g=groups[index];try{results[index]={id:g.id,label:g.label,power:g.input.panels*g.input.watts/1000,result:await load(g.input)};}catch(e){throw new Error(`${g.label}: ${e instanceof Error?e.message:"no se pudo calcular."}`);}}}));
+ return combineGroups(results);
+}
 export function validateInputs(value: unknown) {
  if (!value || typeof value !== "object") throw new Error("Introduce los datos de la instalación.");
  const input = value as Record<string, unknown>;

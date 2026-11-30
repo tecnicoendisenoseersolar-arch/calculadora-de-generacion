@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./library.css";
+import "./refined.css";
 
 export const metadata: Metadata = {
   title: "Generación Seersolar",
