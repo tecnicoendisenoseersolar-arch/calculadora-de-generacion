@@ -12,32 +12,47 @@ Herramienta personal para estimar la generación fotovoltaica en República Domi
 
 [Vercel Hobby](https://vercel.com/docs/plans/hobby) está limitado a uso personal no comercial y tiene cuotas. La gratuidad depende de respetar sus términos y límites vigentes; esta aplicación no contrata servicios ni activa cargos. El código puede ejecutarse localmente si no deseas usar hosting.
 
-La calculadora, la biblioteca y los proyectos se usan sin registro ni formulario de acceso. Con Supabase configurado se crea automáticamente un espacio anónimo privado para este navegador. Si no está disponible al entrar, se utiliza el almacenamiento local. El repositorio también contiene las tres fichas iniciales proporcionadas y el logotipo.
+La herramienta se usa sin formulario de registro. Con Supabase configurado se obtiene una sesión anónima automática que permite usar el espacio compartido.
 
-## Dónde quedan los datos
+## Espacio compartido y guardado automático
 
-- **Paneles iniciales:** 18 variantes de TW Solar, LESSO y LUXEN, incluidas en el código y sus tres PDFs en `public/datasheets`.
-- **Paneles personales y fichas en modo local:** IndexedDB del navegador. Con acceso automático a Supabase se guardan en el bucket privado. Cada PDF admite hasta 10 MB; la capacidad total depende del navegador y del disco.
-- **Proyectos:** hasta 50 visibles por espacio; localStorage en modo local o Postgres en la nube.
-- **Respaldo:** en **Mi biblioteca → Descargar respaldo** se exportan paneles personales, PDFs y proyectos. **Restaurar respaldo** los incorpora en otro navegador. Conserva estos archivos en un lugar seguro; contienen los datos de tus instalaciones.
+El propietario autorizó expresamente que cualquier visitante pueda ver los proyectos existentes, sus coordenadas y datos de cliente, consultar las fichas PDF y añadir, editar o archivar datos. No hay aislamiento por visitante en este espacio. Las filas conservan el identificador de quien las creó para las restricciones de inserción y las rutas de archivos, pero los proyectos, paneles, PDFs y borradores son compartidos.
 
-Los datos no se sincronizan automáticamente entre computadoras o teléfonos. Borrar los datos del sitio, usar navegación privada o cambiar de dirección (por ejemplo del sitio anterior a Vercel) puede dejar esta biblioteca vacía. Descarga un respaldo antes de cambiar de dispositivo o borrar datos. La biblioteca privada alojada en el sitio anterior de ChatGPT no se migra automáticamente a esta versión.
+- El formulario guarda un borrador en Supabase después de 900 ms sin cambios. Conserva campos incompletos, estructuras, coordenadas, paso actual y resultados anteriores.
+- Al abrir la calculadora se recupera el último borrador compartido. Los trabajos pendientes también aparecen en **Mis proyectos → Trabajo en curso**.
+- Cada cálculo válido se incorpora automáticamente a **Mis proyectos**. Recalcular el mismo proyecto actualiza sus resultados; **Nuevo proyecto** y **Duplicar** crean identificadores nuevos. **Guardar ahora** permite guardar sin esperar al intervalo automático.
+- El indicador **Guardado en Supabase** aparece después de completar la escritura. Si falla la conexión, se muestra el error y se conserva automáticamente una copia pendiente en el navegador para reintentar. Esa copia local no equivale a haber guardado en la nube.
+- Una revisión numérica evita que una pantalla desactualizada sobrescriba los cambios hechos desde otro equipo. Ante un conflicto se puede volver a cargar el borrador o guardar una copia independiente.
+- Archivar un proyecto conserva sus datos y también archiva su borrador; los permisos de la aplicación no permiten borrado definitivo de proyectos, paneles o borradores.
+- Los datos locales de versiones anteriores se incorporan automáticamente al conectar. La importación no reemplaza identificadores que ya existían, incluidos registros archivados.
+- **Mi biblioteca → Opciones de datos** mantiene una exportación/importación adicional opcional. No es necesaria para continuar desde otro dispositivo: los datos compartidos se recuperan de Supabase.
 
-## Supabase: espacio privado en la nube
+Las 18 variantes iniciales de TW Solar, LESSO y LUXEN y sus PDFs están incluidas en el repositorio. Las fichas añadidas se guardan en un bucket de Supabase; cada PDF admite hasta 10 MB. Sin configuración de Supabase se conserva el modo local para desarrollo.
 
-La integración usa Supabase Auth, Postgres y Storage privado. Sin variables de entorno, conserva el modo local. Nunca se configura una clave service_role o secreta en el navegador.
+## Configuración de Supabase
 
-1. Usa un proyecto **Free** dedicado a Seersolar. Aplica `supabase/migrations/20261130_seersolar_private_workspace.sql` desde SQL Editor o mediante las migraciones de Supabase. La migración crea dos tablas y un bucket privado nuevos.
-2. En Vercel configura `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` con el URL y la clave **publishable** del proyecto. Vuelve a desplegar para que Next.js incorpore las variables al cliente.
-3. En Supabase → Authentication → Sign In / Providers activa **Allow anonymous sign-ins** y guarda. No hace falta crear usuarios con correo ni contraseñas.
-4. Aplica también `supabase/migrations/20261130_proposal_links.sql` para habilitar propuestas compartidas de solo lectura.
-5. En **Mi biblioteca → Copiar mis datos locales a la nube**, copia los paneles, PDFs y proyectos guardados en este navegador. La copia local se conserva. Repetir la copia no reemplaza registros existentes en la nube, incluidos los archivados.
+Usa el proyecto dedicado a Seersolar y configura las variables públicas de `.env.example`: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. No se utiliza una clave secreta ni service_role en el navegador.
 
-Los datos nuevos se guardan en el espacio activo: nube con acceso anónimo automático, navegador si la nube no estaba disponible al entrar. Una sesión previa con correo se conserva, pero no se muestra un formulario para entrar o salir. El acceso anónimo está vinculado al almacenamiento de este navegador: cambiar de equipo o borrar sus datos no recupera el mismo espacio. Para trasladarlo usa un respaldo. Los datos locales anteriores se copian con el botón de Mi biblioteca. No hay sincronización offline. Los proyectos son nuevas instantáneas, hasta 50 visibles por espacio. Los registros en la nube se archivan sin borrado definitivo desde la interfaz; sus PDFs se conservan y siguen consumiendo almacenamiento.
+Aplica estas migraciones, en este orden:
 
-Las políticas **RLS** comparan el usuario autenticado con `owner_id`. Los PDFs usan rutas `usuario/panel.pdf` en un bucket privado y enlaces de lectura de una hora. Suben directamente a Supabase, sin pasar por funciones de Vercel. Los respaldos incluyen el espacio activo. Un error de conexión no cambia una sesión activa al modo local silenciosamente.
+1. `20261130_seersolar_private_workspace.sql` (estructura inicial).
+2. `20261130_proposal_links.sql`.
+3. `20261130_shared_workspace.sql` (convierte el espacio inicial en compartido y añade borradores con control de revisión).
+4. `20261130_draft_archiving.sql`.
 
-Según su [plan Free](https://supabase.com/pricing), ofrece 500 MB de base de datos y 1 GB de archivos. Los proyectos gratuitos pueden [pausarse después de una semana de inactividad](https://supabase.com/docs/guides/platform/free-project-pausing). No hace falta activar un plan de pago para empezar, pero hay que respetar los límites y mantener respaldos propios. Tarifas y condiciones consultadas el 30 de noviembre de 2026.
+Activa **Authentication → Sign In / Providers → Allow anonymous sign-ins**. La interfaz no pide correo ni contraseña. RLS continúa habilitado; las políticas compartidas permiten a los visitantes autenticados automáticamente leer y modificar las tablas de esta herramienta. La subida de archivos exige la carpeta del visitante; la lectura de fichas está compartida y los enlaces de archivos siguen siendo temporales. Los enlaces de propuesta ofrecen una vista resumida y pueden revocarse.
+
+No se han contratado servicios de pago. El uso depende de la disponibilidad y las cuotas de los planes gratuitos de Vercel y Supabase.
+
+## Formulario visual
+
+Tres pasos conservan los valores al avanzar o retroceder:
+
+1. **Ubicación:** nombre, coordenadas juntas, puntos de referencia y mapa seleccionable/ampliable.
+2. **Paneles y estructuras:** biblioteca o entrada manual, hasta cuatro planos independientes, cantidades, potencia y parámetros bifaciales; un esquema muestra el plano seleccionado.
+3. **Posición y revisión:** rumbos, flecha editable en el mapa, deslizador de inclinación y dibujo lateral, ajustes avanzados y resumen de todos los planos.
+
+En computadora se muestran campos y mapa en dos columnas; en móvil se apilan según el paso. La potencia y los dibujos responden inmediatamente, pero la generación se calcula solo al pulsar **Calcular generación**. El dibujo es un esquema orientativo, no un levantamiento del tejado ni un estudio de sombras.
 
 ## Propuestas y seguimiento
 
@@ -47,7 +62,7 @@ Según su [plan Free](https://supabase.com/pricing), ofrece 500 MB de base de da
 - Los resultados destacan el mes de menor generación total y su promedio diario.
 - En cada proyecto puedes guardar cliente, opción y registros mensuales de producción real. La diferencia se calcula contra la estimación histórica del mismo mes, sin atribuirla automáticamente a una avería.
 - **Crear enlace** publica una instantánea de lectura con nombre del proyecto, potencia y generación anual, diaria y mensual. Excluye coordenadas, cliente, PDFs y producción real. El enlace funciona sin cuenta y permite descargar PNG/PDF. Vence a los 90 días; se pueden desactivar todos los enlaces de una propuesta desde sus detalles. Modificar el proyecto no modifica los enlaces ya publicados.
-- La tabla de propuestas mantiene RLS por propietario. La lectura pública usa únicamente una función SQL con token UUID aleatorio, búsqueda fija, sin listado público y con comprobación de vencimiento/revocación. Los avisos del asesor sobre usuarios anónimos y la función pública son esperados por este diseño; las políticas de propietario siguen activas.
+- La tabla de propuestas está incluida en el espacio compartido autorizado. La lectura pública usa únicamente una función SQL con token UUID aleatorio, búsqueda fija, sin listado público y con comprobación de vencimiento/revocación. Los avisos del asesor sobre usuarios anónimos y la función pública son esperados por este diseño; las restricciones de inserción y de las carpetas de subida siguen activas.
 
 ## Cálculos y fuentes
 

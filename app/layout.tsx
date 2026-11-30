@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./library.css";
 import "./refined.css";
+import "./wizard.css";
 import {CloudProvider} from "../components/cloud-account";
 
 export const metadata: Metadata = {

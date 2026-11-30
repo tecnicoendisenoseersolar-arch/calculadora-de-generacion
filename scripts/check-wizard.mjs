@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(spec,context,next){if(context.parentURL?.includes('/calculadora-de-generacion/lib/')&&spec.startsWith('.')&&!/\.[a-z]+$/.test(spec))return next(spec+'.ts',context);return next(spec,context);}});
+const {wizardIssue}=await import('../lib/wizard.ts');
+const {initial,normalizeInstallation}=await import('../lib/installation.ts');
+const input=normalizeInstallation(initial);assert.equal(wizardIssue(input,true),null);
+assert.equal(wizardIssue({...input,name:'  '},true).step,0);assert.equal(wizardIssue(input,false).field,'coordinates');
+const two={...input,groups:[...input.groups,{...input.groups[0],id:'other',label:'Segundo plano',panels:'0'}]};assert.equal(wizardIssue(two,true,0),null);assert.equal(wizardIssue(two,true,1).groupId,'other');assert.equal(wizardIssue(two,true,1).field,'panels');
+two.groups[1].panels='2.5';assert.equal(wizardIssue(two,true,1).step,1);two.groups[1].panels='6';two.groups[1].tilt='100';assert.equal(wizardIssue(two,true,1),null);assert.equal(wizardIssue(two,true,2).step,2);assert.equal(wizardIssue(two,true,2).groupId,'other');
+two.groups[1].tilt='90';assert.equal(wizardIssue(two,true),null);two.groups[1].panelType='bifacial';two.groups[1].albedo='';assert.equal(wizardIssue(two,true,1).field,'albedo');
+console.log('PASS: step validation, invalid coordinates, empty name, inactive-plane errors, integer quantities, bifacial fields and 90-degree inclination.');

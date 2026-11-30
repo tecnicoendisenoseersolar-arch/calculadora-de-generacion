@@ -11,9 +11,9 @@ export function CloudProvider({children}:{children:ReactNode}){
  useEffect(()=>{const db=supabase();if(!db)return;let active=true;
  // A public proposal never creates a visitor account.
  if(window.location.pathname.startsWith("/propuesta/")){setAccount({user:null,ready:true,error:""});return;}
- guestAccess().then(user=>{if(active)setAccount({user,ready:true,error:""});}).catch(()=>{if(active)setAccount({user:null,ready:true,error:"No se pudo conectar el guardado en la nube. Puedes trabajar y guardar en este navegador."});});
+ guestAccess().then(async user=>{if(active)setAccount({user,ready:true,error:""});if(user&&!sessionStorage.getItem("seersolar-shared-import-v1")){try{const {migrateLocalToCloud}=await import("../lib/library-storage");await migrateLocalToCloud();sessionStorage.setItem("seersolar-shared-import-v1","1");}catch{if(active)setAccount({user,ready:true,error:"No se pudieron incorporar algunos datos anteriores. Puedes reintentar desde Opciones de datos."});}}}).catch(()=>{if(active)setAccount({user:null,ready:true,error:"No se pudo conectar el guardado en la nube. Puedes trabajar y guardar en este navegador."});});
  const {data}=db.auth.onAuthStateChange((event,session)=>{if(active&&event!=="INITIAL_SESSION")setAccount({user:session?.user??null,ready:true,error:""});});
  return()=>{active=false;data.subscription.unsubscribe();};},[]);
  return <Context.Provider value={account}>{children}</Context.Provider>;
 }
-export default function CloudAccount(){const {user,ready,error}=useAccount();return <div className="guest-status" role="status">{user?<Cloud size={15}/>:<HardDrive size={15}/>}<span>{!ready?"Preparando tu espacio…":user?"Guardado en la nube · Sin registro":"Guardado en este navegador · Sin registro"}</span>{error&&<small>{error}</small>}</div>;}
+export default function CloudAccount(){const {user,ready,error}=useAccount();return <div className="guest-status" role="status">{user?<Cloud size={15}/>:<HardDrive size={15}/>}<span>{!ready?"Preparando tu espacio…":user?"Espacio compartido · Sin registro":"Guardado en este navegador · Sin registro"}</span>{error&&<small>{error}</small>}</div>;}

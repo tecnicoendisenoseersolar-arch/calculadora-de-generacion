@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+const mock='data:text/javascript,'+encodeURIComponent('let scope=null;export const cloudConfigured=true;export function setScope(s){scope=s;}export async function cloudScope(){return scope;}export function cloudError(){return new Error("cloud failed");}');
+registerHooks({resolve(spec,context,next){if(spec==='./supabase'&&context.parentURL?.endsWith('/lib/workspace-draft.ts'))return {url:mock,shortCircuit:true};if(context.parentURL?.includes('/calculadora-de-generacion/lib/')&&spec.startsWith('.')&&!/\.[a-z]+$/.test(spec))return next(spec+'.ts',context);return next(spec,context);}});
+const {setScope}=await import(mock),{initial,normalizeInstallation}=await import('../lib/installation.ts');
+const {cacheDraft,readDraft,writeDraft,advanceCachedRevision,listDrafts}=await import('../lib/workspace-draft.ts');
+const memory=new Map();globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
+const draft={id:crypto.randomUUID(),installation:normalizeInstallation({...initial,name:'Borrador sin calcular'}),activeId:'principal',coordinateText:initial.lat+', '+initial.lon,meta:{monthlyConsumption:0},step:1,result:null,savedInput:''};
+let row={id:draft.id,payload:draft,revision:2,updated_at:'2026-11-30T15:00:00Z'},rpcError=null,calls=[];
+const db={from(){const q={select(){return q;},eq(...args){calls.push(args);return q;},order(){return q;},limit(){return q;},maybeSingle:async()=>({data:row,error:null}),then:done=>Promise.resolve({data:[row],error:null}).then(done)};return q;},async rpc(name,args){calls.push([name,args]);return {data:3,error:rpcError};}};
+setScope({db,userId:crypto.randomUUID()});const shared=await readDraft();assert.equal(shared.data.id,draft.id);assert.equal(shared.data.meta.monthlyConsumption,0);assert.ok(calls.some(c=>c[0]==='archived'&&c[1]===false));assert.ok(!calls.some(c=>c[0]==='owner_id'));
+const pending={...draft,installation:{...draft.installation,name:'Cambio aún pendiente'}};cacheDraft({data:pending,revision:2,updatedAt:'2026-11-30T16:00:00Z',pending:true});assert.equal((await readDraft()).data.installation.name,'Cambio aún pendiente');assert.equal((await readDraft(draft.id)).data.installation.name,'Cambio aún pendiente');
+advanceCachedRevision(draft.id,3);assert.equal((await readDraft()).revision,3);assert.equal((await readDraft()).data.installation.name,'Cambio aún pendiente');
+assert.deepEqual(await writeDraft(draft,2),{revision:3,cloud:true});rpcError={message:'DRAFT_CONFLICT'};await assert.rejects(writeDraft(draft,1),/Otro equipo modificó/);assert.equal((await readDraft()).data.installation.name,'Cambio aún pendiente');
+memory.clear();row={...row,payload:{...draft,meta:{client:{invalid:true}}}};assert.equal((await listDrafts()).length,0,'malformed shared records are skipped');
+setScope(null);await assert.rejects(writeDraft(draft,0),/No hay conexión/);
+console.log('PASS: shared draft recovery, pending changes retained, cache revision advanced without losing edits, stale-write conflict, malformed records and no false cloud save.');
