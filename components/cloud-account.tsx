@@ -1,13 +1,19 @@
 "use client";
 import {createContext,useContext,useEffect,useState,type ReactNode} from "react";
 import type {User} from "@supabase/supabase-js";
-import {Cloud,LogOut,LoaderCircle} from "lucide-react";
-import {supabase,cloudConfigured} from "../lib/supabase";
+import {Cloud,HardDrive} from "lucide-react";
+import {supabase,cloudConfigured,guestAccess} from "../lib/supabase";
 type Account={user:User|null;ready:boolean;error:string};
 const Context=createContext<Account>({user:null,ready:false,error:""});
 export const useAccount=()=>useContext(Context);
-export function CloudProvider({children}:{children:ReactNode}){const [account,setAccount]=useState<Account>({user:null,ready:!cloudConfigured,error:""});useEffect(()=>{const db=supabase();if(!db)return;let active=true;db.auth.getSession().then(({data,error})=>{if(active)setAccount({user:data.session?.user??null,ready:true,error:error?"No se pudo recuperar tu sesión. Vuelve a iniciar sesión.":""});});const {data}=db.auth.onAuthStateChange((_event,session)=>{if(active)setAccount({user:session?.user??null,ready:true,error:""});});return()=>{active=false;data.subscription.unsubscribe();};},[]);return <Context.Provider value={account}>{children}</Context.Provider>;}
-export default function CloudAccount(){const {user,ready,error}=useAccount(),[open,setOpen]=useState(false),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");if(!cloudConfigured)return null;
- async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setNotice("");const {error}=await supabase()!.auth.signInWithPassword({email:email.trim(),password});setPassword("");setBusy(false);if(error)setNotice(error.code==="email_not_confirmed"?"Confirma tu correo antes de iniciar sesión.":"No se pudo iniciar sesión. Revisa correo, contraseña y conexión.");else setOpen(false);}
- return <section className="cloud-account" aria-label="Tu cuenta de Seersolar"><div className="cloud-account-summary"><div><b><Cloud size={18}/>{!ready?"Comprobando tu cuenta…":user?"Tu espacio sincronizado":"Sincroniza tu espacio"}</b><p>{user?`${user.email} · Guardado en la nube.`:"Entra para sincronizar entre tus dispositivos."}</p></div>{user?<button type="button" className="secondary" disabled={busy} onClick={async()=>{setBusy(true);const {error}=await supabase()!.auth.signOut();setBusy(false);if(error)setNotice("No se pudo cerrar la sesión. Reintenta.");}}><LogOut size={15}/> Cerrar sesión</button>:<button type="button" className="secondary" disabled={!ready} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?"Cerrar":"Iniciar sesión"}</button>}</div>{!user&&open&&<form className="account-form" onSubmit={login}><label className="field">Correo electrónico<input required type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="field">Contraseña<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary" disabled={busy}>{busy?<LoaderCircle size={16} className="spin"/>:null}{busy?"Entrando…":"Entrar a mi espacio"}</button><p>Usa tu correo y contraseña de Seersolar.</p></form>}{(notice||error)&&<p role="status" className="account-notice">{notice||error}</p>}</section>;
+export function CloudProvider({children}:{children:ReactNode}){
+ const [account,setAccount]=useState<Account>({user:null,ready:!cloudConfigured,error:""});
+ useEffect(()=>{const db=supabase();if(!db)return;let active=true;
+ // A public proposal never creates a visitor account.
+ if(window.location.pathname.startsWith("/propuesta/")){setAccount({user:null,ready:true,error:""});return;}
+ guestAccess().then(user=>{if(active)setAccount({user,ready:true,error:""});}).catch(()=>{if(active)setAccount({user:null,ready:true,error:"No se pudo conectar el guardado en la nube. Puedes trabajar y guardar en este navegador."});});
+ const {data}=db.auth.onAuthStateChange((event,session)=>{if(active&&event!=="INITIAL_SESSION")setAccount({user:session?.user??null,ready:true,error:""});});
+ return()=>{active=false;data.subscription.unsubscribe();};},[]);
+ return <Context.Provider value={account}>{children}</Context.Provider>;
 }
+export default function CloudAccount(){const {user,ready,error}=useAccount();return <div className="guest-status" role="status">{user?<Cloud size={15}/>:<HardDrive size={15}/>}<span>{!ready?"Preparando tu espacio…":user?"Guardado en la nube · Sin registro":"Guardado en este navegador · Sin registro"}</span>{error&&<small>{error}</small>}</div>;}

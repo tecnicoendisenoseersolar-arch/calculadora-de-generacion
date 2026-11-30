@@ -4,7 +4,7 @@ const mockUrl='data:text/javascript,'+encodeURIComponent('let scope=null;export 
 registerHooks({resolve(spec,context,next){if(spec==='./supabase'&&/lib\/(cloud-panels|project-storage)\.ts$/.test(context.parentURL||''))return {url:mockUrl,shortCircuit:true};if(spec.startsWith('.')&&!/\.[a-z]+$/.test(spec))return next(spec+'.ts',context);return next(spec,context);}});
 const {setScope}=await import(mockUrl);
 const {cloudSavePanel,cloudPanelList}=await import('../lib/cloud-panels.ts');
-const {saveProject,listProjects,importProjects,archiveProject}=await import('../lib/project-storage.ts');
+const {saveProject,listProjects,importProjects,archiveProject,updateProject}=await import('../lib/project-storage.ts');
 const {validateSavedProject}=await import('../lib/project-validation.ts');
 const {initialPanels}=await import('../lib/panels.ts');
 const {initial}=await import('../lib/installation.ts');
@@ -19,8 +19,8 @@ calls.length=0;tableError={message:'failed'};await assert.rejects(cloudSavePanel
 calls.length=0;tableData=[{id:panelId}];await cloudSavePanel(scope,panel,new Blob(['%PDF-1.4']),true);assert.equal(calls.filter(c=>c[0]==='upload').length,0,'migration does not replace existing cloud records');
 tableData=[{id:panelId,spec:panel,file_path:userId+'/'+panelId+'.pdf'}];const panels=await cloudPanelList(scope);assert.equal(panels[0].sourceUrl,'https://example.test/private');assert.ok(calls.some(c=>c[0]==='signed'&&c[3]===3600));
 const result={annual:1200,daily:1200/365,monthly:Array.from({length:12},(_,i)=>({month:i+1,energy:100,daily:100/30,irradiation:80})),variability:20,database:'ERA5',version:'6',start:2014,end:2025,calculatedAt:'2026-11-30T00:00:00Z',model:'cSi',panelType:'Mono-Facial'};
-const project={id:crypto.randomUUID(),inputs:initial,result};assert.equal(validateSavedProject(project),project);
+const project={id:crypto.randomUUID(),inputs:initial,result,meta:{client:"Cliente de prueba",option:"Base",monthlyConsumption:500,actual:{"2026-11":100}}};assert.equal(validateSavedProject(project),project);
 for(const bad of [{...project,id:'bad'},{...project,result:{...result,annual:1}},{...project,result:{...result,monthly:[]}}, {...project,inputs:{...initial,groups:[]}}])assert.throws(()=>validateSavedProject(bad));
-calls.length=0;tableData=[];await saveProject(project);assert.equal(calls.find(c=>c[0]==='insert')[2].owner_id,userId);await importProjects([project]);assert.equal(calls.find(c=>c[0]==='upsert')[3].ignoreDuplicates,true);await archiveProject(project.id);assert.deepEqual(calls.find(c=>c[0]==='update')[2],{archived:true});assert.ok(calls.some(c=>c[0]==='eq'&&c[1]==='owner_id'&&c[2]===userId));
+calls.length=0;tableData=[];await saveProject(project);assert.equal(calls.find(c=>c[0]==='insert')[2].owner_id,userId);assert.deepEqual(calls.find(c=>c[0]==='insert')[2].payload.meta,project.meta);await updateProject(project);assert.deepEqual(calls.find(c=>c[0]==='update')[2].payload.meta,project.meta);calls.length=0;await importProjects([project]);assert.equal(calls.find(c=>c[0]==='upsert')[3].ignoreDuplicates,true);await archiveProject(project.id);assert.deepEqual(calls.find(c=>c[0]==='update')[2],{archived:true});assert.ok(calls.some(c=>c[0]==='eq'&&c[1]==='owner_id'&&c[2]===userId));
 const memory=new Map();globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};setScope(null);await saveProject(project);assert.equal((await listProjects()).length,1);await archiveProject(project.id);assert.equal((await listProjects()).length,0);
 console.log('PASS: cloud owner scope, private PDF paths/links, failed-upload cleanup, safe migration, project validation, archive and local fallback. RLS requires database integration checks.');

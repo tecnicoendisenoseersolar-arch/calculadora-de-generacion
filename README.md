@@ -12,13 +12,13 @@ Herramienta personal para estimar la generación fotovoltaica en República Domi
 
 [Vercel Hobby](https://vercel.com/docs/plans/hobby) está limitado a uso personal no comercial y tiene cuotas. La gratuidad depende de respetar sus términos y límites vigentes; esta aplicación no contrata servicios ni activa cargos. El código puede ejecutarse localmente si no deseas usar hosting.
 
-La calculadora y las 18 fichas iniciales pueden abrirse sin sesión. Sin sesión, tus proyectos y fichas personales permanecen en el navegador. Con Supabase configurado y sesión iniciada, se guardan en tu espacio privado de Supabase. El repositorio también contiene las tres fichas iniciales proporcionadas y el logotipo.
+La calculadora, la biblioteca y los proyectos se usan sin registro ni formulario de acceso. Con Supabase configurado se crea automáticamente un espacio anónimo privado para este navegador. Si no está disponible al entrar, se utiliza el almacenamiento local. El repositorio también contiene las tres fichas iniciales proporcionadas y el logotipo.
 
 ## Dónde quedan los datos
 
 - **Paneles iniciales:** 18 variantes de TW Solar, LESSO y LUXEN, incluidas en el código y sus tres PDFs en `public/datasheets`.
-- **Paneles personales y fichas:** IndexedDB del navegador, sin servidor de almacenamiento ni cuotas contratadas. Cada PDF admite hasta 10 MB; la capacidad total depende del navegador y del disco.
-- **Proyectos:** hasta 50 en localStorage del navegador.
+- **Paneles personales y fichas en modo local:** IndexedDB del navegador. Con acceso automático a Supabase se guardan en el bucket privado. Cada PDF admite hasta 10 MB; la capacidad total depende del navegador y del disco.
+- **Proyectos:** hasta 50 visibles por espacio; localStorage en modo local o Postgres en la nube.
 - **Respaldo:** en **Mi biblioteca → Descargar respaldo** se exportan paneles personales, PDFs y proyectos. **Restaurar respaldo** los incorpora en otro navegador. Conserva estos archivos en un lugar seguro; contienen los datos de tus instalaciones.
 
 Los datos no se sincronizan automáticamente entre computadoras o teléfonos. Borrar los datos del sitio, usar navegación privada o cambiar de dirección (por ejemplo del sitio anterior a Vercel) puede dejar esta biblioteca vacía. Descarga un respaldo antes de cambiar de dispositivo o borrar datos. La biblioteca privada alojada en el sitio anterior de ChatGPT no se migra automáticamente a esta versión.
@@ -29,15 +29,25 @@ La integración usa Supabase Auth, Postgres y Storage privado. Sin variables de 
 
 1. Usa un proyecto **Free** dedicado a Seersolar. Aplica `supabase/migrations/20261130_seersolar_private_workspace.sql` desde SQL Editor o mediante las migraciones de Supabase. La migración crea dos tablas y un bucket privado nuevos.
 2. En Vercel configura `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` con el URL y la clave **publishable** del proyecto. Vuelve a desplegar para que Next.js incorpore las variables al cliente.
-3. En Supabase → Authentication → Users → Add user crea tu usuario personal, con tu correo y contraseña. Completa tú mismo la contraseña. La cuenta del dashboard de Supabase es distinta del usuario de la aplicación. Para uso de una sola persona, desactiva el registro público en Auth después de crear tu usuario. La interfaz solo ofrece iniciar sesión; no necesita un servicio de correo de pago.
-4. En Generación Seersolar pulsa **Iniciar sesión**. Usa esa misma cuenta desde los otros dispositivos.
+3. En Supabase → Authentication → Sign In / Providers activa **Allow anonymous sign-ins** y guarda. No hace falta crear usuarios con correo ni contraseñas.
+4. Aplica también `supabase/migrations/20261130_proposal_links.sql` para habilitar propuestas compartidas de solo lectura.
 5. En **Mi biblioteca → Copiar mis datos locales a la nube**, copia los paneles, PDFs y proyectos guardados en este navegador. La copia local se conserva. Repetir la copia no reemplaza registros existentes en la nube, incluidos los archivados.
 
-Los datos nuevos se guardan en el espacio activo: nube con sesión, navegador sin sesión. Los datos locales no se envían automáticamente al iniciar sesión. Para ver cambios de otro dispositivo, vuelve a la pestaña o pulsa **Actualizar** en Mi biblioteca. No hay sincronización offline. Los proyectos son nuevas instantáneas, hasta 50 visibles por espacio. Los registros en la nube se archivan sin borrado definitivo desde la interfaz; sus PDFs se conservan y siguen consumiendo almacenamiento.
+Los datos nuevos se guardan en el espacio activo: nube con acceso anónimo automático, navegador si la nube no estaba disponible al entrar. Una sesión previa con correo se conserva, pero no se muestra un formulario para entrar o salir. El acceso anónimo está vinculado al almacenamiento de este navegador: cambiar de equipo o borrar sus datos no recupera el mismo espacio. Para trasladarlo usa un respaldo. Los datos locales anteriores se copian con el botón de Mi biblioteca. No hay sincronización offline. Los proyectos son nuevas instantáneas, hasta 50 visibles por espacio. Los registros en la nube se archivan sin borrado definitivo desde la interfaz; sus PDFs se conservan y siguen consumiendo almacenamiento.
 
 Las políticas **RLS** comparan el usuario autenticado con `owner_id`. Los PDFs usan rutas `usuario/panel.pdf` en un bucket privado y enlaces de lectura de una hora. Suben directamente a Supabase, sin pasar por funciones de Vercel. Los respaldos incluyen el espacio activo. Un error de conexión no cambia una sesión activa al modo local silenciosamente.
 
 Según su [plan Free](https://supabase.com/pricing), ofrece 500 MB de base de datos y 1 GB de archivos. Los proyectos gratuitos pueden [pausarse después de una semana de inactividad](https://supabase.com/docs/guides/platform/free-project-pausing). No hace falta activar un plan de pago para empezar, pero hay que respetar los límites y mantener respaldos propios. Tarifas y condiciones consultadas el 30 de noviembre de 2026.
+
+## Propuestas y seguimiento
+
+- En **Mis proyectos**, marca dos o tres propuestas; la primera es la referencia. La comparación distingue generación total y rendimiento por kWp, admite empates y se descarga como PNG de 1800 × 1080 píxeles.
+- **Duplicar y modificar** conserva la configuración y el cliente, y vacía los registros reales de la copia. Tras calcular muestra la diferencia anual frente al proyecto original.
+- Cliente, opción y consumo mensual promedio son opcionales. La relación generación/consumo es una equivalencia energética anual; no estima autoconsumo, ahorro ni autonomía.
+- Los resultados destacan el mes de menor generación total y su promedio diario.
+- En cada proyecto puedes guardar cliente, opción y registros mensuales de producción real. La diferencia se calcula contra la estimación histórica del mismo mes, sin atribuirla automáticamente a una avería.
+- **Crear enlace** publica una instantánea de lectura con nombre del proyecto, potencia y generación anual, diaria y mensual. Excluye coordenadas, cliente, PDFs y producción real. El enlace funciona sin cuenta y permite descargar PNG/PDF. Vence a los 90 días; se pueden desactivar todos los enlaces de una propuesta desde sus detalles. Modificar el proyecto no modifica los enlaces ya publicados.
+- La tabla de propuestas mantiene RLS por propietario. La lectura pública usa únicamente una función SQL con token UUID aleatorio, búsqueda fija, sin listado público y con comprobación de vencimiento/revocación. Los avisos del asesor sobre usuarios anónimos y la función pública son esperados por este diseño; las políticas de propietario siguen activas.
 
 ## Cálculos y fuentes
 

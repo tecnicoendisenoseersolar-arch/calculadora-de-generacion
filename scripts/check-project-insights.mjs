@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(spec,context,next){if(context.parentURL?.includes('/calculadora-de-generacion/lib/')&&spec.startsWith('.')&&!/\.[a-z]+$/.test(spec))return next(spec+'.ts',context);return next(spec,context);}});
+const {compareProjects,changeImpact,validateMeta,weakestMonth}=await import('../lib/project-insights.ts');
+const {initial}=await import('../lib/installation.ts');
+const {proposalSnapshot}=await import('../lib/proposal.ts');
+const {validateSavedProject}=await import('../lib/project-validation.ts');
+const monthly=Array.from({length:12},(_,i)=>({month:i+1,energy:100+i*10,daily:(100+i*10)/30,irradiation:80}));
+const result={annual:1860,daily:1860/365,monthly,variability:20,database:'ERA5',version:'6',start:2014,end:2025,calculatedAt:'2026-11-30T00:00:00Z',model:'cSi',panelType:'Mono-Facial'};
+const a={id:crypto.randomUUID(),inputs:{...initial,panels:'2',watts:'500'},result,meta:{client:'Private',monthlyConsumption:300,actual:{'2026-11':150}}};
+const b={...a,id:crypto.randomUUID(),inputs:{...a.inputs,panels:'4'},result:{...result,annual:3000}};
+const c={...a,id:crypto.randomUUID()};
+const comparison=compareProjects([a,b,c]);assert.equal(comparison[0].bestYield,true);assert.equal(comparison[1].mostEnergy,true);assert.equal(comparison[1].bestYield,false);assert.equal(comparison[2].bestYield,true);assert.ok(Math.abs(comparison[1].difference-(3000/1860-1)*100)<1e-8);
+assert.equal(weakestMonth(result).month,1);assert.equal(changeImpact(a,{...result,annual:2000}).delta,140);
+validateSavedProject(a);validateMeta({actual:{'2026-11':0}});
+for(const invalid of [{monthlyConsumption:0},{actual:{'2026-13':10}},{actual:{'2026-01':-1}},{client:'x'.repeat(101)}])assert.throws(()=>validateMeta(invalid));
+const shared=proposalSnapshot(a);assert.equal(shared.power,1);assert.equal(shared.annual,1860);assert.ok(!('meta' in shared));assert.ok(!JSON.stringify(shared).includes('Private'));assert.ok(!('lat' in shared));assert.ok(!('panelDetails' in shared));
+console.log('PASS: generation versus yield, ties, baseline differences, weakest month, consumption and actual validation, private fields excluded from public proposals.');
