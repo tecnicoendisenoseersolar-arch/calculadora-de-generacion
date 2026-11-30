@@ -7,12 +7,12 @@ Herramienta personal para estimar la generación fotovoltaica en República Domi
 1. Crea una cuenta personal en [Vercel](https://vercel.com/signup) y elige **Hobby**, sin activar pruebas de Pro ni servicios de pago.
 2. Pulsa **Add New → Project → Import Git Repository** y selecciona `tecnicoendisenoseersolar-arch/calculadora-de-generacion`.
 3. Deja **Framework Preset: Next.js**, directorio raíz `./`, instalación `npm install` y compilación `npm run build`.
-4. No hacen falta variables de entorno, claves API, base de datos externa ni Vercel Blob. Pulsa **Deploy**.
+4. Para modo local no hacen falta variables. Para sincronización con Supabase configura las dos variables públicas de `.env.example` y aplica la migración indicada abajo. No se usa Vercel Blob. Pulsa **Deploy**.
 5. Vercel proporciona un dominio `vercel.app`; no necesitas comprar un dominio. Los siguientes cambios en `main` se publicarán mediante la integración de GitHub.
 
 [Vercel Hobby](https://vercel.com/docs/plans/hobby) está limitado a uso personal no comercial y tiene cuotas. La gratuidad depende de respetar sus términos y límites vigentes; esta aplicación no contrata servicios ni activa cargos. El código puede ejecutarse localmente si no deseas usar hosting.
 
-La aplicación publicada no incluye inicio de sesión: cualquier persona que conozca su dirección puede abrir la calculadora y consultar las 18 fichas iniciales. Tus proyectos, nuevas fichas y PDFs personales permanecen en tu navegador. El repositorio también contiene las tres fichas iniciales proporcionadas y el logotipo.
+La calculadora y las 18 fichas iniciales pueden abrirse sin sesión. Sin sesión, tus proyectos y fichas personales permanecen en el navegador. Con Supabase configurado y sesión iniciada, se guardan en tu espacio privado de Supabase. El repositorio también contiene las tres fichas iniciales proporcionadas y el logotipo.
 
 ## Dónde quedan los datos
 
@@ -23,9 +23,19 @@ La aplicación publicada no incluye inicio de sesión: cualquier persona que con
 
 Los datos no se sincronizan automáticamente entre computadoras o teléfonos. Borrar los datos del sitio, usar navegación privada o cambiar de dirección (por ejemplo del sitio anterior a Vercel) puede dejar esta biblioteca vacía. Descarga un respaldo antes de cambiar de dispositivo o borrar datos. La biblioteca privada alojada en el sitio anterior de ChatGPT no se migra automáticamente a esta versión.
 
-## Base de datos en la nube, si después la necesitas
+## Supabase: espacio privado en la nube
 
-Para esta primera versión no necesitas crear ninguna cuenta de base de datos. Si más adelante quieres sincronización automática, la opción propuesta es **Supabase Free** con autenticación, Postgres y un contenedor privado para PDFs, protegidos por políticas de acceso por usuario. Esa integración todavía no está implementada; no basta con añadir claves de Supabase a Vercel.
+La integración usa Supabase Auth, Postgres y Storage privado. Sin variables de entorno, conserva el modo local. Nunca se configura una clave service_role o secreta en el navegador.
+
+1. Usa un proyecto **Free** dedicado a Seersolar. Aplica `supabase/migrations/20261130_seersolar_private_workspace.sql` desde SQL Editor o mediante las migraciones de Supabase. La migración crea dos tablas y un bucket privado nuevos.
+2. En Vercel configura `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` con el URL y la clave **publishable** del proyecto. Vuelve a desplegar para que Next.js incorpore las variables al cliente.
+3. En Supabase → Authentication → Users → Add user crea tu usuario personal, con tu correo y contraseña. Completa tú mismo la contraseña. La cuenta del dashboard de Supabase es distinta del usuario de la aplicación. Para uso de una sola persona, desactiva el registro público en Auth después de crear tu usuario. La interfaz solo ofrece iniciar sesión; no necesita un servicio de correo de pago.
+4. En Generación Seersolar pulsa **Iniciar sesión**. Usa esa misma cuenta desde los otros dispositivos.
+5. En **Mi biblioteca → Copiar mis datos locales a la nube**, copia los paneles, PDFs y proyectos guardados en este navegador. La copia local se conserva. Repetir la copia no reemplaza registros existentes en la nube, incluidos los archivados.
+
+Los datos nuevos se guardan en el espacio activo: nube con sesión, navegador sin sesión. Los datos locales no se envían automáticamente al iniciar sesión. Para ver cambios de otro dispositivo, vuelve a la pestaña o pulsa **Actualizar** en Mi biblioteca. No hay sincronización offline. Los proyectos son nuevas instantáneas, hasta 50 visibles por espacio. Los registros en la nube se archivan sin borrado definitivo desde la interfaz; sus PDFs se conservan y siguen consumiendo almacenamiento.
+
+Las políticas **RLS** comparan el usuario autenticado con `owner_id`. Los PDFs usan rutas `usuario/panel.pdf` en un bucket privado y enlaces de lectura de una hora. Suben directamente a Supabase, sin pasar por funciones de Vercel. Los respaldos incluyen el espacio activo. Un error de conexión no cambia una sesión activa al modo local silenciosamente.
 
 Según su [plan Free](https://supabase.com/pricing), ofrece 500 MB de base de datos y 1 GB de archivos. Los proyectos gratuitos pueden [pausarse después de una semana de inactividad](https://supabase.com/docs/guides/platform/free-project-pausing). No hace falta activar un plan de pago para empezar, pero hay que respetar los límites y mantener respaldos propios. Tarifas y condiciones consultadas el 30 de noviembre de 2026.
 

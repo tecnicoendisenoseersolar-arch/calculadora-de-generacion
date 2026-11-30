@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./library.css";
 import "./refined.css";
+import {CloudProvider} from "../components/cloud-account";
 
 export const metadata: Metadata = {
   title: "Generación Seersolar",
@@ -19,7 +20,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased"><CloudProvider>{children}</CloudProvider></body>
     </html>
   );
 }

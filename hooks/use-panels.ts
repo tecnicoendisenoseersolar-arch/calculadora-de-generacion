@@ -1,5 +1,6 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {listPanels} from "../lib/library-storage";
 import {initialPanels,type PanelSpec} from "../lib/panels";
-export function usePanels(){const [panels,setPanels]=useState<PanelSpec[]>(initialPanels),[loading,setLoading]=useState(true),[error,setError]=useState("");const refresh=useCallback(async()=>{setLoading(true);setError("");try{setPanels(await listPanels());}catch(e){setError(e instanceof Error?e.message:"No se pudo cargar tu biblioteca.");}finally{setLoading(false);}},[]);useEffect(()=>{void refresh();},[refresh]);return {panels,loading,error,refresh};}
+import {useAccount} from "../components/cloud-account";
+export function usePanels(){const account=useAccount(),epoch=useRef(0);const [panels,setPanels]=useState<PanelSpec[]>(initialPanels),[loading,setLoading]=useState(true),[error,setError]=useState("");const refresh=useCallback(async()=>{if(!account.ready)return;const call=++epoch.current;setLoading(true);setError("");try{const next=await listPanels();if(call===epoch.current)setPanels(next);}catch(e){if(call===epoch.current)setError(e instanceof Error?e.message:"No se pudo cargar tu biblioteca.");}finally{if(call===epoch.current)setLoading(false);}},[account.ready,account.user?.id]);useEffect(()=>{++epoch.current;setPanels(initialPanels);void refresh();const reload=()=>void refresh();window.addEventListener("focus",reload);window.addEventListener("seersolar-backup-imported",reload);return()=>{++epoch.current;window.removeEventListener("focus",reload);window.removeEventListener("seersolar-backup-imported",reload);};},[refresh]);return {panels,loading,error,refresh};}
