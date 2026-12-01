@@ -8,3 +8,5 @@ work/
 outputs/
 next-env.d.ts
 *.log
+
+acadlt.err

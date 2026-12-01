@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(spec,ctx,next){if(ctx.parentURL?.includes('/lib/diagrams/')&&spec.startsWith('.')&&!/\.[a-z]+$/.test(spec))return next(spec+'.ts',ctx);return next(spec,ctx);}});
+const {initialInverters,validateInverter}=await import('../lib/diagrams/inverters.ts');
+const {automaticAC,defaultEngineering,validateEngineering,temperatureFactor,groupingFactor}=await import('../lib/diagrams/engineering.ts');
+const {newSystem,emptyElectrical,validateElectrical}=await import('../lib/diagrams/electrical.ts');
+const {defaultProfile,newDocument,emptyDetails}=await import('../lib/diagrams/types.ts');
+const {validateProfile}=await import('../lib/diagrams/validation.ts');
+const {buildDocumentScenes}=await import('../lib/diagrams/unifilar.ts');
+const {sceneToSvg}=await import('../lib/diagrams/svg.ts');
+assert.equal(initialInverters.length,31);assert.equal(new Set(initialInverters.map(i=>i.id)).size,31);
+for(const i of initialInverters){const v=validateInverter(i);assert.equal(v.maxAcCurrentA,i.maxAcCurrentA);assert.equal(v.ratedAcCurrentA,i.ratedAcCurrentA);assert.equal(v.trackers.length,i.trackers.length);assert.deepEqual(v.gridVoltagesV,i.gridVoltagesV);}
+const inv=initialInverters.find(i=>i.model==='GT1-6KD2');const sys={...newSystem(),inverterSpec:structuredClone(inv),inverterModel:inv.model,inverterKW:6};
+const a=automaticAC(sys);assert.equal(a.voltage,'220 V');assert.equal(a.phases,'Monofásico');assert.equal(a.currentA,30);assert.equal(a.requiredA,37.5);assert.equal(a.breakerA,40);assert.equal(a.awg,'8');
+assert.equal(automaticAC(sys,{...defaultEngineering,currentBasis:'rated'}).currentA,27.3);
+const bad=automaticAC(sys,{...defaultEngineering,preferredVoltageV:480});assert.equal(bad.breakerA,null);assert.ok(bad.issues.some(t=>t.includes('no figura')));
+const hot=automaticAC(sys,{...defaultEngineering,ambientC:50,currentCarrying:6});assert.ok(hot.effectiveAmpacity>=hot.breakerA);assert.notEqual(hot.awg,a.awg);
+assert.equal(temperatureFactor(65,'THWN-2'),.65);assert.equal(temperatureFactor(75,'THW'),0);assert.equal(groupingFactor(9),.7);
+const manual={...sys,outputMode:'manual',voltage:'240 V',phases:'1',acBreaker:'50 A',acConductor:'#6 Cu',manualReason:'Instalación existente verificada'};
+assert.equal(automaticAC(manual).acBreaker,'50 A');assert.equal(automaticAC(manual,{...defaultEngineering,ambientC:70}).acConductor,'#6 Cu');
+const legacy={...manual};delete legacy.outputMode;assert.equal(automaticAC(legacy).mode,'manual');assert.equal(automaticAC(legacy).voltage,'240 V');
+assert.equal(automaticAC({...manual,outputMode:'auto'}).acBreaker,a.acBreaker);
+const design={...emptyElectrical(),systems:[sys]};assert.deepEqual(validateElectrical(design).systems[0].inverterSpec,validateInverter(inv));
+assert.throws(()=>validateElectrical({...design,systems:[{...sys,outputMode:'bad'}]}),/Modo/);
+assert.throws(()=>validateEngineering({...defaultEngineering,terminalC:'75'}),/perfil/);
+assert.throws(()=>validateEngineering({...defaultEngineering,currentCarrying:1.5}),/entera/);
+const p={...defaultProfile,id:crypto.randomUUID(),version:1,engineering:{...defaultEngineering,preferredVoltageV:240}};
+assert.deepEqual(validateProfile(p).engineering,p.engineering);
+const d={...newDocument(p),electrical:design};const svg=buildDocumentScenes(p,d,emptyDetails,null).map(sceneToSvg).join('');assert.ok(svg.includes('240 V'));assert.ok(svg.includes('40 A / propuesta'));assert.ok(svg.includes('#8 THWN-2 Cu'));
+const oldSvg=svg;buildDocumentScenes({...p,engineering:{...p.engineering,ambientC:60}},d,emptyDetails,null);assert.equal(buildDocumentScenes(p,d,emptyDetails,null).map(sceneToSvg).join(''),oldSvg);
+assert.equal(automaticAC({...sys,inverterSpec:undefined}).breakerA,null);
+for(const i of initialInverters){const out=automaticAC({...sys,inverterSpec:i});assert.equal(out.phases,i.phases===1?'Monofásico':'Trifásico');if(out.breakerA!==null)assert.ok(out.breakerA>=i.maxAcCurrentA*1.25);if(out.awg!==null)assert.ok(out.effectiveAmpacity>=out.breakerA);}
+console.log('PASS electrical automation: 31 variants, source currents, 125%, voltage mismatch, derating, terminal caps, manual exception, legacy preservation, profile validation and vector rendering.');

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import {registerHooks} from 'node:module';import {createClient} from '@supabase/supabase-js';
+registerHooks({resolve(s,c,n){if(c.parentURL?.includes('/lib/diagrams/')&&s.startsWith('.')&&!/\.[a-z]+$/.test(s))return n(s+'.ts',c);return n(s,c);}});
+const config=Object.fromEntries(readFileSync('.env.local','utf8').split(/\r?\n/).map(l=>l.split(/=(.*)/s)).filter(([k,v])=>k&&v!==undefined).map(([k,v])=>[k,v.replace(/^['"]|['"]$/g,'')]));
+const origin=process.env.DIAGRAMS_CLOUD_TEST_URL??'http://127.0.0.1:3201',api=origin+'/api/diagrams';
+async function guest(){const db=createClient(config.NEXT_PUBLIC_SUPABASE_URL,config.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});const r=await db.auth.signInAnonymously();if(r.error)throw r.error;return r.data.session.access_token;}
+const [a,b]=await Promise.all([guest(),guest()]);
+const get=(q='',token=a)=>fetch(api+q,{headers:{Authorization:`Bearer ${token}`}});
+const post=(body,token=a)=>fetch(api,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Origin:origin},body:JSON.stringify(body)});
+const wsRes=await get();if(!wsRes.ok)throw new Error(await wsRes.text());const ws=await wsRes.json();assert.equal(ws.local,false);assert.equal(ws.member,null);
+const {newDocument}=await import('../lib/diagrams/types.ts'),{newSystem,newString}=await import('../lib/diagrams/electrical.ts'),{initialInverters}=await import('../lib/diagrams/inverters.ts');
+const inv=initialInverters.find(i=>i.model==='GT1-6KD2');const doc={...newDocument(ws.profile),title:'Verificación de publicación · borrador',electrical:{version:2,systems:[{...newSystem(),panelModel:'LUXEN LNDT-625ND',panelWatts:625,panelSource:'Biblioteca',inverterSpec:inv,inverterModel:inv.model,inverterKW:6,strings:[{...newString(),modules:6,mppt:'1',connected:true}]}],devices:[],connections:[]}};
+const saved=await post({action:'document',document:doc});if(!saved.ok)throw new Error(await saved.text());const d=await saved.json();assert.equal(d.revision,1);
+const fromB=await get(`?view=document&id=${d.id}`,b).then(r=>r.json());assert.equal(fromB.document.id,d.id);assert.equal(fromB.privateAvailable,false);
+const changed=await post({action:'document',document:{...d,description:'Comprobación compartida de persistencia'}},b);assert.equal(changed.status,200);
+assert.equal((await post({action:'document',document:d})).status,409);
+assert.equal((await post({action:'document',document:{...d,revision:2},details:{}})).status,403);
+assert.equal((await post({action:'profile',profile:ws.profile,expectedVersion:ws.profile.version})).status,403);
+assert.equal((await post({action:'snapshot',id:d.id,revision:2,consent:true})).status,403);
+assert.equal((await fetch(api)).status,401);
+const svg=await get(`?view=export&id=${d.id}&format=svg`);assert.equal(svg.status,200);assert.ok((await svg.text()).includes('40 A / propuesta'));
+const pdf=await get(`?view=export&id=${d.id}&format=pdf`);assert.equal(pdf.status,200);assert.ok((await pdf.text()).startsWith('%PDF-'));
+for(const route of ['/','/baterias','/diagramas','/diagramas/configuracion'])assert.equal((await fetch(origin+route)).status,200);
+mkdirSync('work/diagrams-audit',{recursive:true});writeFileSync('work/diagrams-audit/cloud-verification.json',JSON.stringify({origin,id:d.id,persisted:true,crossGuest:true,cas:true,privateDenied:true,staffProtected:true,exports:true,checkedAt:new Date().toISOString()},null,2));
+console.log('PASS cloud HTTP: two guest sessions share persisted drafts; CAS conflicts, protected settings/private details/signatures, automatic SVG/PDF, all module routes.');

@@ -86,6 +86,56 @@ Los paneles bifaciales usan parámetros específicos editables. El factor de bif
 
 ## Desarrollo local
 
+### Diagramas: Fase 2, generador unifilar local
+
+La Fase 2 añade sistemas eléctricos, strings por MPPT, paneles de la biblioteca o manuales, un inversor real por sistema, equipos compartidos y conexiones explícitas de potencia, control y tierra. Los modelos/potencias de panel disponibles en el proyecto de Generación se transfieren como referencias reutilizables; nunca se convierten automáticamente los planos este/oeste en strings. La potencia DC se obtiene de cantidades × potencia nominal, sin validar todavía límites eléctricos del fabricante.
+
+El dibujo sigue las convenciones verticales del PDF `d2.pdf` aportado: extremos de strings, protecciones DC declaradas, inversor, protección AC declarada, tablero con relleno triangular, medidor y red. El cajetín es compacto y la leyenda usa la misma geometría que el dibujo. No se copiaron datos personales, firmas ni calibres del ejemplo. Los tipos red y cero permanecen en hojas independientes; los existentes EDENORTE llevan amarillo y texto. Un equipo compartido se representa una vez y sus conexiones usan referencias entre hojas, incluso entre modos distintos.
+
+Hasta tres grupos de strings se dibujan por hoja, con continuación del mismo inversor para grupos adicionales. Hasta tres equipos AC de tipo tablero/medidor/red se integran en la primera hoja de cada modo; los demás equipos tienen hojas de detalle. PDF descarga todas las hojas; SVG descarga la hoja seleccionada. Los borradores vacíos y los formatos sin espacio legible no se exportan. Los circuitos complejos que exceden la capacidad de distribución generan advertencias y requieren reorganización manual; no hay editor CAD libre en esta fase.
+
+Las conexiones se introducen desde/hasta equipos existentes. El servidor rechaza referencias inexistentes, duplicados y ciclos de potencia. Elegir inyección cero no añade equipos de control: deben definirse CT, punto de medición, controlador y sus enlaces. Esto documenta el mecanismo indicado por el usuario; no certifica su instalación ni la compatibilidad del fabricante. Voltajes, fases, conductores, fusibles y breakers son datos manuales sin dimensionar. La Fase 3 de dimensionamiento no está iniciada.
+
+```sh
+npm run diagrams:local
+npm run diagrams:unifilar-examples
+npm test
+npm run test:diagrams:http
+```
+
+Las pruebas HTTP requieren el servidor local y los ejemplos generados. Los ejemplos y las capturas están en `../../outputs/diagramas-fase2`. No incluyen datos de clientes reales. Las instantáneas conservan todas las hojas y una representación pública congelada sin datos reservados. Las instantáneas históricas de la Fase 1 siguen siendo legibles.
+
+Esta ampliación continúa con el adaptador SQLite local y los permisos de la Fase 1. No se conectó producción ni se aplicaron migraciones, no hay despliegue y el borrador de Supabase sigue pendiente de validación en Postgres local. Tampoco hay aprobación/emisión oficial, dimensionamiento, planos geográficos, DXF o edición libre. El objetivo de reducción de tiempo del 85 % todavía requiere pruebas reales con expedientes completos.
+
+### Diagramas: Fase 1, revisión local
+
+Esta entrega incorpora configuración documental versionada, marco y cajetín técnico, profesionales, responsables y dibujantes predeterminados, firmas PNG privadas/versionadas, borradores con control de revisión e instantáneas inmutables. Un mismo modelo geométrico produce vista previa SVG y PDF vectorial. Las plantillas separan red y cero, identifican los existentes EDENORTE con amarillo y texto, y conservan `SIN ESCALA` y la condición de borrador. Todavía no dibujan conexiones ni dimensionan conductores.
+
+```sh
+npm run diagrams:local
+# http://127.0.0.1:3200/diagramas
+
+# Crear una cuenta administrativa exclusivamente local; la contraseña se genera en consola:
+npm run diagrams:admin -- correo@empresa.com
+
+npm test
+npm run test:diagrams:http
+```
+
+El comando local fija `DIAGRAMS_LOCAL_ONLY=1` y `NEXT_PUBLIC_LOCAL_WORKSPACE=1`, deja vacías las variables públicas de Supabase y escucha solo en 127.0.0.1. Mantiene un adaptador SQLite aislado para pruebas; nunca añadir estos indicadores a Vercel.
+
+En producción, `/diagramas` y `/diagramas/configuracion` utilizan Supabase con el JWT de cada solicitud y la clave publicable existente; no requieren una clave `service_role`. La migración aditiva `supabase/migrations/20261201_diagrams_cloud.sql` habilita borradores compartidos, CAS transaccional, perfiles y recursos inmutables, firmas PNG privadas y separación de responsables. Solo una membresía asignada explícitamente a una cuenta no anónima permite administrar o firmar. El esquema no modifica Generación ni Baterías. Los recursos PNG se guardan en registros protegidos en Postgres; no se contrata almacenamiento adicional. Las capturas/versiones reservadas solo se consultan por responsables.
+
+La propuesta anterior en `supabase/proposals` es únicamente histórica. No debe ejecutarse. Las cuentas SQLite, firmas de prueba, documentos y datos privados locales no se importan a producción. La cuenta identificada de SEERSOLAR creada previamente es la administradora documental inicial.
+
+Los invitados preparan borradores y exportan la vista sin datos reservados. Las cuentas identificadas consultan esos datos. Solo administración modifica preferencias/profesionales; un firmante está vinculado a un profesional. Aplicar una firma requiere consentimiento para una revisión vigente. La fase 1 solo conserva muestras de revisión marcadas `NO EMITIDO`; no habilita aprobación o emisión definitiva. Las cuentas, documentos y firma de prueba son ficticios. El archivo de credenciales de revisión se guarda en `work`, excluido de Git y del paquete de entrega.
+
+El enlace **Preparar documento** de cada proyecto transfiere nombre, coordenadas, cantidad de paneles y potencia mediante una referencia validada. No se infieren strings, inversores ni topología eléctrica de los planos físicos de Generación. Los archivos históricos conservan la configuración y los recursos usados al crearlos; adoptar una configuración nueva en un borrador es una acción explícita.
+
+`scripts/check-diagrams.mjs` cubre 36 combinaciones de papel/orientación/tipo/tipografía, separación de hojas, permisos, concurrencia, versiones, SVG y PDF. `scripts/check-diagrams-http.mjs` verifica la API real con el servidor local activo y datos de revisión preparados mediante `scripts/seed-diagrams-review.mjs`. `npm run diagrams:examples` genera los ejemplos después de preparar esos datos. El selector de archivos automatizado no pudo completarse por un bloqueo de la herramienta; la subida/decodificación PNG y sus permisos se probaron por API.
+
+Objetivo operativo pendiente: pasar de 20 a 3 minutos por expediente, una reducción del 85 %. No se declara logrado en la Fase 1. Se medirá posteriormente con expedientes completos, tiempos comparables, correcciones y revisión del ingeniero.
+
 ### Baterías y Autonomía — fase 1
 
 Disponible en `/baterias`, de forma independiente o desde **Mis proyectos → Estudiar baterías**. El vínculo con generación conserva la referencia al proyecto; todavía no incorpora su energía solar al cálculo. Usa tres pasos: consumo constante, banco manual o cantidad mínima por energía, y resultados con curva de SOC e historial. Los borradores incompletos se guardan automáticamente en el espacio compartido de Supabase; no requieren iniciar sesión ni importar respaldos. Ante un conflicto entre equipos, se conserva el cambio local pendiente y se permite guardarlo como estudio nuevo. El historial es de solo lectura y cada cálculo conserva entradas, hipótesis y versión del motor.

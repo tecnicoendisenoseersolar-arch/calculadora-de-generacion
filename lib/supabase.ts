@@ -1,6 +1,6 @@
 "use client";
 import {createClient,type SupabaseClient} from "@supabase/supabase-js";
-export const cloudConfigured=!!(process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+export const cloudConfigured=process.env.NEXT_PUBLIC_LOCAL_WORKSPACE!=='1'&&!!(process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 let client:SupabaseClient|null=null;
 export function supabase(){if(!cloudConfigured)return null;if(!client)client=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return client;}
 let guestAttempt:Promise<import("@supabase/supabase-js").User|null>|null=null;

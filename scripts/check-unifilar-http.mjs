@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const base='http://127.0.0.1:3200/api/diagrams';
+const examples=JSON.parse(readFileSync('../../outputs/diagramas-fase2/ejemplos.json','utf8')).examples;
+const mixed=examples.find(e=>e.name==='mixto'),post=body=>fetch(base,{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://127.0.0.1:3200'},body:JSON.stringify(body)});
+const doc=await fetch(`${base}?view=document&id=${mixed.id}`).then(r=>r.json());
+assert.equal(doc.document.electrical.systems.length,2);
+const manifest=await fetch(`${base}?view=sheets&id=${mixed.id}`).then(r=>r.json());
+assert.equal(manifest.sheets.length,4);assert.deepEqual(manifest.sheets.map(s=>s.kind),['red','zero','zero','zero']);
+const svg=await fetch(`${base}?view=export&id=${mixed.id}&format=svg&sheet=2`);assert.equal(svg.status,200);assert.ok(svg.headers.get('Content-Disposition').includes('hoja-2.svg'));const text=await svg.text();assert.ok(text.includes('EXISTENTE EDENORTE'));assert.ok(text.includes('INYECCIÓN CERO'));assert.ok(!text.includes('FIRMA DE PRUEBA'));
+const pdf=await fetch(`${base}?view=export&id=${mixed.id}&format=pdf`);assert.equal(pdf.status,200);const body=await pdf.text();assert.equal((body.match(/\/Type \/Page\b/g)||[]).length,4);
+assert.equal((await fetch(`${base}?view=preview&id=${mixed.id}&sheet=0`)).status,404);
+assert.equal((await fetch(`${base}?view=preview&id=${mixed.id}&sheet=999`)).status,404);
+assert.equal((await post({action:'document',document:{...doc.document,electrical:{...doc.document.electrical,connections:[{id:crypto.randomUUID(),from:crypto.randomUUID(),to:crypto.randomUUID(),kind:'power',label:''}]}}})).status,400);
+const after=await fetch(`${base}?view=document&id=${mixed.id}`).then(r=>r.json());assert.equal(after.document.revision,doc.document.revision);
+console.log('PASS HTTP unifilar: persisted mixed project, sheet manifest, selected SVG, complete four-page PDF, EDENORTE label, invalid page and dangling circuit rejected without changing revision.');

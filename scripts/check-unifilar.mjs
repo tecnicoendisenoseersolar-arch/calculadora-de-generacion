@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(spec,ctx,next){if(ctx.parentURL?.includes('/lib/diagrams/')&&spec.startsWith('.')&&!/\.[a-z]+$/.test(spec))return next(spec+'.ts',ctx);return next(spec,ctx);}});
+process.env.DIAGRAMS_LOCAL_ONLY='1';process.env.NEXT_PUBLIC_LOCAL_WORKSPACE='1';process.env.DIAGRAMS_TEST_DIRECTORY=crypto.randomUUID();
+const e=await import('../lib/diagrams/electrical.ts'),u=await import('../lib/diagrams/unifilar.ts'),t=await import('../lib/diagrams/types.ts'),v=await import('../lib/diagrams/validation.ts'),s=await import('../lib/diagrams/scene.ts'),{symbolElements,symbolNames}=await import('../lib/diagrams/symbols.ts'),{sceneToSvg}=await import('../lib/diagrams/svg.ts'),{scenesToPdf}=await import('../lib/diagrams/pdf.ts'),store=await import('../lib/diagrams/local-store.ts');
+const system=(mode='red',n=1)=>({...e.newSystem(n,mode),name:`Sistema ${n}`,panelModel:'Panel de prueba 625',panelWatts:625,inverterModel:'Inversor de prueba',inverterKW:10,strings:[{...e.newString(),modules:10,mppt:'1',connected:true}]});
+const design={version:2,systems:[system(),{...system('zero',2),existingEdenorte:true}],devices:[],connections:[]};
+const shared={id:crypto.randomUUID(),kind:'panel',label:'Tablero compartido',mode:'red',specification:'240 V / manual'},meter={id:crypto.randomUUID(),kind:'meter',label:'Medidor único',mode:'red',specification:''},grid={id:crypto.randomUUID(),kind:'grid',label:'Red confirmada',mode:'red',specification:''},controller={id:crypto.randomUUID(),kind:'controller',label:'Control real',mode:'zero',specification:''},ct={id:crypto.randomUUID(),kind:'ct',label:'CT real',mode:'zero',specification:''};
+ct.measurementPointId=shared.id;
+design.devices.push(shared,meter,grid,controller,ct);
+const edge=(from,to,kind='power')=>({id:crypto.randomUUID(),from,to,kind,label:''});
+// Both inverters may connect to the same real board, without inventing a second board.
+const board={...shared,id:crypto.randomUUID(),mode:'zero',label:'Tablero cero'};
+design.connections.push(edge(design.systems[0].id,shared.id),edge(design.systems[1].id,shared.id),edge(shared.id,meter.id),edge(meter.id,grid.id),edge(ct.id,controller.id,'control'),edge(controller.id,design.systems[1].id,'control'));
+assert.deepEqual(e.validateElectrical(design),design);
+assert.equal(e.systemTotals(design.systems[0]).modules,10);assert.equal(e.systemTotals(design.systems[0]).powerKW,6.25);
+assert.ok(!e.electricalNotices(design).some(n=>n.includes('no se garantiza')));
+const profile={...t.defaultProfile,id:crypto.randomUUID(),version:1},doc={...t.newDocument(profile),electrical:design};
+const pages=u.buildDocumentScenes(profile,doc,t.emptyDetails,null);
+assert.equal(pages.length,4);assert.deepEqual(pages.map(p=>p.sheet),[1,2,3,4]);assert.ok(pages.every(p=>p.total===4));
+const kinds=pages.map(p=>p.kind);assert.ok(kinds.slice(0,kinds.indexOf('zero')).every(k=>'red'));assert.ok(kinds.slice(kinds.indexOf('zero')).every(k=>'zero'));
+const all=pages.map(sceneToSvg).join('');assert.equal(u.planUnifilar(design).flatMap(p=>p.devices).filter(n=>n.kind==='meter').length,1,'one physical meter rendered once');assert.ok(all.includes('EXISTENTE EDENORTE'));assert.ok(all.includes('#F7C738'));assert.ok(all.includes('H1 / RED'));
+assert.ok(pages.every(p=>!p.warnings?.length));assert.ok(pages.every(p=>s.sceneProblems(p).length===0));
+const missing={...design,connections:[]};assert.ok(e.electricalNotices(missing).some(n=>n.includes('no se garantiza')));const missingSvg=u.buildDocumentScenes(profile,{...doc,electrical:missing},t.emptyDetails,null).map(sceneToSvg).join('');assert.ok(missingSvg.includes('CONTROL DE EXPORTACIÓN PENDIENTE'));
+const unconnected={...system(),strings:[{...e.newString(),modules:4,mppt:'1',connected:false}]};assert.ok(u.buildDocumentScenes(profile,{...doc,electrical:{version:2,systems:[unconnected],devices:[],connections:[]}},t.emptyDetails,null).map(sceneToSvg).join('').includes('Sin conectar'));
+const expanded={...system(),strings:Array.from({length:12},(_,i)=>({...e.newString(i+1),mppt:String(i+1),modules:8,connected:true}))};const continuation=u.buildDocumentScenes(profile,{...doc,electrical:{version:2,systems:[expanded],devices:[],connections:[]}},t.emptyDetails,null);assert.equal(continuation.length,4);assert.equal((continuation.map(sceneToSvg).join('').match(/>~</g)||[]).length,2);assert.ok(sceneToSvg(continuation[3]).includes('H1 / RED'));
+for(const paper of ['letter','a4','a3']){for(const p of u.buildDocumentScenes({...profile,paper},doc,t.emptyDetails,null)){assert.deepEqual(s.sceneProblems(p),[]);assert.deepEqual(p.warnings,[]);}}
+const portrait=u.buildDocumentScenes({...profile,orientation:'portrait'},doc,t.emptyDetails,null);assert.ok(portrait[0].warnings.length);assert.throws(()=>scenesToPdf(portrait),/horizontal/);
+assert.throws(()=>e.validateElectrical({...design,connections:[edge('missing',meter.id)]}),/existentes/);
+assert.throws(()=>e.validateElectrical({...design,connections:[...design.connections,edge(meter.id,shared.id)]}),/cerrado/);
+assert.throws(()=>e.validateElectrical({...design,connections:[edge(design.systems[0].id,controller.id)]}),/potencia/);
+assert.throws(()=>e.validateElectrical({...design,connections:[edge(ct.id,design.systems[0].id,'control')]}),/CT a controlador/);
+assert.throws(()=>e.validateElectrical({...design,connections:[...design.connections,design.connections[0]]}),/duplicado/);
+assert.throws(()=>e.validateElectrical({...design,systems:[{...design.systems[0],panelWatts:NaN}]}),/cantidades/);
+assert.throws(()=>e.validateElectrical({...design,systems:[{...design.systems[0],strings:[{...design.systems[0].strings[0],modules:1.5}]}]}),/cantidades/);
+assert.throws(()=>e.validateElectrical({...design,devices:[{...meter,kind:'__proto__'}]}),/soportado/);
+assert.equal(v.validateDocument(doc).electrical.systems.length,2);assert.ok(!('electrical' in v.validateDocument(t.newDocument(profile))));
+for(const kind of Object.keys(symbolNames)){assert.deepEqual(s.sceneProblems({width:30,height:20,elements:symbolElements(kind,3,3)}),[]);}
+const output=scenesToPdf(pages);assert.equal(output.getNumberOfPages(),4);assert.ok(output.output().includes('/Font'));
+const dbProfile=store.profiles()[0];let saved=store.saveDocument({...doc,profileId:dbProfile.id},undefined,null);assert.equal(store.readDocument(saved.id,null).document.electrical.systems.length,2);assert.equal(store.documentScenes(saved.id,null).length,4);assert.throws(()=>store.saveDocument({...saved,electrical:{...design,connections:[edge('missing',meter.id)]}},undefined,null),/existentes/);
+store.seedMember('review@example.test','Revisión','reviewer','Local-test-password-123');const member=store.memberFor(store.login('review@example.test','Local-test-password-123'));const snap=store.saveSnapshot(saved.id,saved.revision,null,false,member);const frozen=JSON.stringify(store.snapshotScenes(snap.id,member));saved=store.saveDocument({...saved,electrical:{...design,systems:design.systems.map(s=>({...s,name:s.name+' editado'}))}},undefined,null);assert.equal(JSON.stringify(store.snapshotScenes(snap.id,member)),frozen);assert.equal(store.snapshotScenes(snap.id,null).length,4);
+assert.throws(()=>e.validateElectrical({...design,devices:design.devices.map(n=>n.id===ct.id?{...n,measurementPointId:crypto.randomUUID()}:n)}),/donde mide/);
+const empty=u.buildDocumentScenes(profile,{...doc,electrical:e.emptyElectrical()},t.emptyDetails,null);assert.throws(()=>scenesToPdf(empty),/vacías/);
+console.log('PASS unifilar: explicit graph, mixed modes, unique shared equipment, 12 strings paginated, orthogonal references, missing controls, vectors, legacy documents, immutable multi-page snapshots, malformed topology rejection.');
