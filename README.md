@@ -86,6 +86,20 @@ Los paneles bifaciales usan parámetros específicos editables. El factor de bif
 
 ## Desarrollo local
 
+### Baterías y Autonomía — fase 1
+
+Disponible en `/baterias`, de forma independiente o desde **Mis proyectos → Estudiar baterías**. El vínculo con generación conserva la referencia al proyecto; todavía no incorpora su energía solar al cálculo. Usa tres pasos: consumo constante, banco manual o cantidad mínima por energía, y resultados con curva de SOC e historial. Los borradores incompletos se guardan automáticamente en el espacio compartido de Supabase; no requieren iniciar sesión ni importar respaldos. Ante un conflicto entre equipos, se conserva el cambio local pendiente y se permite guardarlo como estudio nuevo. El historial es de solo lectura y cada cálculo conserva entradas, hipótesis y versión del motor.
+
+El motor independiente `lib/storage/engine.ts` usa kW, kWh, horas y fracciones. La capacidad introducida siempre es **nominal**. SOC mínimo = máximo(reserva, 1 − DoD); capacidad efectiva = nominal × factor de capacidad. Potencia extraída de las celdas = (carga CA / eficiencia inversor + auxiliar CC) / eficiencia descarga. Autonomía = energía CC descargable / potencia extraída. La reserva y el DoD no se multiplican como descuentos independientes. El auxiliar corresponde a los terminales de CC, y se contabiliza una sola vez.
+
+Caso de aceptación: 2 × 5.12 kWh, SOC inicial 100 %, reserva 20 %, DoD 80 %, capacidad efectiva 100 %, eficiencias 96 % y 93.75 %, carga 800 W, auxiliar 0 W: **7.3728 kWh CA y 9.216 h**. El objetivo automático se redondea hacia arriba por unidades completas. Los límites conocidos de potencia y respaldo pueden invalidar la configuración aunque sobre energía. Nunca se declara compatibilidad eléctrica: voltajes, corrientes, conexiones, BMS y protocolos requieren validación del fabricante.
+
+Esta fase no simula recarga, sol, perfiles variables, temperatura ni efecto Peukert. No incluye biblioteca de baterías/inversores/electrodomésticos, comparación ni nuevas descargas de almacenamiento. Las fases siguientes incorporarán esas capacidades. Los valores iniciales son hipótesis editables, no especificaciones de un producto comercial.
+
+Referencia sobre los límites de una capacidad constante: [Victron, capacidad y efecto Peukert](https://www.victronenergy.com/media/pg/BMV-700H/en/battery-capacity-and-peukert-exponent.html). La fase 1 es un balance energético idealizado con factores manuales, no una reproducción del modelo electroquímico de un fabricante.
+
+Migración aditiva `supabase/migrations/20261201_storage_phase1.sql`: estudios, escenarios y cálculos inmutables. No cambia las tablas ni los resultados de generación. Mantiene el alcance compartido autorizado, RLS y atribución del creador; no concede borrado definitivo. La RPC de guardado verifica revisión para rechazar cambios obsoletos. Las pruebas incluyen balance energético, límites de SOC, unidades, dimensionamiento, potencias y persistencia. Se verificó también en una transacción revertida la lectura/edición entre dos usuarios, conflicto de revisión y prohibición de modificar o borrar el historial.
+
 Requiere Node.js 22.13 o superior (recomendado Node 24).
 
 ```sh

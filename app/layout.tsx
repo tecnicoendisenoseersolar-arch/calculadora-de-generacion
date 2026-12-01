@@ -3,6 +3,7 @@ import "./globals.css";
 import "./library.css";
 import "./refined.css";
 import "./wizard.css";
+import "./storage.css";
 import {CloudProvider} from "../components/cloud-account";
 
 export const metadata: Metadata = {

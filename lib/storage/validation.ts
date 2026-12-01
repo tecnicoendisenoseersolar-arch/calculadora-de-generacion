@@ -1,0 +1,25 @@
+import {defaultStorageForm,type StorageForm,type StorageInputs,type StorageDraft} from "./types";
+export class StorageInputError extends Error{field:keyof StorageForm;constructor(field:keyof StorageForm,message:string){super(message);this.field=field;this.name="StorageInputError";}}
+export function parseStorageForm(form:StorageForm):StorageInputs{
+ const numeric=(key:keyof StorageForm,label:string,min:number,max:number,optional=false,integer=false)=>{const raw=form[key];if(optional&&raw==="")return null;if(typeof raw!=="string"||raw.trim()==="")throw new StorageInputError(key,`Completa ${label.toLowerCase()}.`);const n=Number(raw.replace(",","."));if(!Number.isFinite(n)||n<min||n>max||(integer&&!Number.isInteger(n)))throw new StorageInputError(key,`${label}: usa un valor entre ${min} y ${max}${integer?", en números enteros":""}.`);return n;};
+ if(!form.title?.trim()||form.title.length>100)throw new StorageInputError("title","Escribe un nombre para el estudio (hasta 100 caracteres).");
+ if(!form.label?.trim()||form.label.length>100)throw new StorageInputError("label","Escribe un nombre para la configuración.");
+ if(!["manual","automatic"].includes(form.mode))throw new StorageInputError("mode","Selecciona dimensionamiento automático o configuración manual.");
+ if(!["W","kW"].includes(form.loadUnit))throw new StorageInputError("loadUnit","Selecciona W o kW para la potencia promedio.");
+ const loadKW=numeric("loadValue","Potencia promedio",.001,100000000)!/(form.loadUnit==="W"?1000:1);
+ const input:StorageInputs={mode:form.mode,loadKW,targetHours:numeric("targetHours","Autonomía deseada",.01,8760)!,capacityKWh:numeric("capacityKWh","Capacidad nominal individual",.001,100000)!,quantity:form.mode==="automatic"?1:numeric("quantity","Cantidad de baterías",1,100000,false,true)!,initialSoc:numeric("initialSoc","Estado de carga inicial",0,100)!/100,reserveSoc:numeric("reserveSoc","Reserva mínima",0,100)!/100,maxDod:numeric("maxDod","Profundidad máxima de descarga",0,100)!/100,capacityFactor:numeric("capacityFactor","Capacidad efectiva",0,100)!/100,dischargeEfficiency:numeric("dischargeEfficiency","Eficiencia de descarga",.01,100)!/100,inverterEfficiency:numeric("inverterEfficiency","Eficiencia del inversor",.01,100)!/100,auxiliaryDCWatts:numeric("auxiliaryDCWatts","Consumo auxiliar en CC",0,10000000)!,simultaneousKW:numeric("simultaneousKW","Potencia máxima simultánea",.000001,100000,true),startupKW:numeric("startupKW","Pico total de arranque",.000001,100000,true),startupSeconds:numeric("startupSeconds","Duración del arranque",.001,3600,true),inverterContinuousKW:numeric("inverterContinuousKW","Potencia continua del inversor",.000001,100000,true),bankDischargeKW:numeric("bankDischargeKW","Potencia máxima de descarga del banco",.000001,100000,true),inverterPeakKW:numeric("inverterPeakKW","Potencia pico del inversor",.000001,100000,true),inverterPeakSeconds:numeric("inverterPeakSeconds","Duración de potencia pico",.001,3600,true),backupConfirmed:form.backupConfirmed};
+ if(!["unknown","yes","no"].includes(input.backupConfirmed))throw new StorageInputError("backupConfirmed","Indica si el inversor y la instalación admiten respaldo.");
+ if(input.simultaneousKW!==null&&input.simultaneousKW<loadKW)throw new StorageInputError("simultaneousKW","La potencia máxima simultánea no puede ser inferior al promedio.");
+ if(input.startupKW!==null&&input.startupKW<(input.simultaneousKW??loadKW))throw new StorageInputError("startupKW","El pico total de arranque no puede ser inferior a la carga simultánea.");
+ if(input.inverterPeakKW!==null&&input.inverterContinuousKW!==null&&input.inverterPeakKW<input.inverterContinuousKW)throw new StorageInputError("inverterPeakKW","La potencia pico debe ser igual o mayor que la potencia continua del inversor.");
+ return input;
+}
+export function validateStorageDraft(value:unknown):StorageDraft{
+ const d=value as StorageDraft;
+ if(!d||d.schemaVersion!==1||!d.form||!Number.isInteger(d.step)||d.step<0||d.step>2||JSON.stringify(d).length>131072)throw new Error("El borrador de baterías no tiene un formato válido.");
+ for(const key of Object.keys(defaultStorageForm) as (keyof StorageForm)[])if(typeof d.form[key]!=="string"||d.form[key].length>(["title","label"].includes(key)?100:200))throw new Error("El borrador contiene campos inválidos.");
+ if(d.projectId!==null&&(typeof d.projectId!=="string"||!/^[a-f0-9-]{36}$/.test(d.projectId)))throw new Error("Referencia de proyecto inválida.");
+ if(d.projectName!==null&&(typeof d.projectName!=="string"||d.projectName.length>100))throw new Error("Nombre del proyecto vinculado inválido.");
+ if(!["manual","automatic"].includes(d.form.mode)||!["W","kW"].includes(d.form.loadUnit)||!["unknown","yes","no"].includes(d.form.backupConfirmed))throw new Error("El borrador contiene opciones inválidas.");
+ return {schemaVersion:1,form:Object.fromEntries(Object.keys(defaultStorageForm).map(key=>[key,d.form[key as keyof StorageForm]])) as StorageForm,step:d.step,projectId:d.projectId,projectName:d.projectName};
+}

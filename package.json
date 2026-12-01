@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3100",
     "check": "tsc --noEmit",
-    "test": "node scripts/check-location.mjs && node scripts/check-panels.mjs && node scripts/check-solar.mjs && node scripts/check-groups.mjs && node scripts/check-cloud.mjs && node scripts/check-project-insights.mjs && node scripts/check-wizard.mjs && node scripts/check-drafts.mjs"
+    "test": "node scripts/check-location.mjs && node scripts/check-panels.mjs && node scripts/check-solar.mjs && node scripts/check-groups.mjs && node scripts/check-cloud.mjs && node scripts/check-project-insights.mjs && node scripts/check-wizard.mjs && node scripts/check-drafts.mjs && node scripts/check-storage.mjs && node scripts/check-storage-cloud.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
