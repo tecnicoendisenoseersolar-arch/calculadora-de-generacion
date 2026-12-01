@@ -86,7 +86,7 @@ Los paneles bifaciales usan parámetros específicos editables. El factor de bif
 
 ## Desarrollo local
 
-### Diagramas: Fase 2, generador unifilar local
+### Diagramas: generador unifilar y publicación
 
 La Fase 2 añade sistemas eléctricos, strings por MPPT, paneles de la biblioteca o manuales, un inversor real por sistema, equipos compartidos y conexiones explícitas de potencia, control y tierra. Los modelos/potencias de panel disponibles en el proyecto de Generación se transfieren como referencias reutilizables; nunca se convierten automáticamente los planos este/oeste en strings. La potencia DC se obtiene de cantidades × potencia nominal, sin validar todavía límites eléctricos del fabricante.
 
@@ -94,7 +94,7 @@ El dibujo sigue las convenciones verticales del PDF `d2.pdf` aportado: extremos 
 
 Hasta tres grupos de strings se dibujan por hoja, con continuación del mismo inversor para grupos adicionales. Hasta tres equipos AC de tipo tablero/medidor/red se integran en la primera hoja de cada modo; los demás equipos tienen hojas de detalle. PDF descarga todas las hojas; SVG descarga la hoja seleccionada. Los borradores vacíos y los formatos sin espacio legible no se exportan. Los circuitos complejos que exceden la capacidad de distribución generan advertencias y requieren reorganización manual; no hay editor CAD libre en esta fase.
 
-Las conexiones se introducen desde/hasta equipos existentes. El servidor rechaza referencias inexistentes, duplicados y ciclos de potencia. Elegir inyección cero no añade equipos de control: deben definirse CT, punto de medición, controlador y sus enlaces. Esto documenta el mecanismo indicado por el usuario; no certifica su instalación ni la compatibilidad del fabricante. Voltajes, fases, conductores, fusibles y breakers son datos manuales sin dimensionar. La Fase 3 de dimensionamiento no está iniciada.
+Las conexiones se introducen desde/hasta equipos existentes. El servidor rechaza referencias inexistentes, duplicados y ciclos de potencia. Elegir inyección cero no añade equipos de control: deben definirse CT, punto de medición, controlador y sus enlaces. Esto documenta el mecanismo indicado por el usuario; no certifica su instalación ni la compatibilidad del fabricante. La salida AC se completa desde 31 variantes LIVOLTEK y criterios generales versionados; interruptor y conductor son propuestas preliminares por ampacidad. La captura manual se conserva como excepción. Los circuitos DC todavía requieren datos y revisión de ingeniería.
 
 ```sh
 npm run diagrams:local
@@ -105,7 +105,7 @@ npm run test:diagrams:http
 
 Las pruebas HTTP requieren el servidor local y los ejemplos generados. Los ejemplos y las capturas están en `../../outputs/diagramas-fase2`. No incluyen datos de clientes reales. Las instantáneas conservan todas las hojas y una representación pública congelada sin datos reservados. Las instantáneas históricas de la Fase 1 siguen siendo legibles.
 
-Esta ampliación continúa con el adaptador SQLite local y los permisos de la Fase 1. No se conectó producción ni se aplicaron migraciones, no hay despliegue y el borrador de Supabase sigue pendiente de validación en Postgres local. Tampoco hay aprobación/emisión oficial, dimensionamiento, planos geográficos, DXF o edición libre. El objetivo de reducción de tiempo del 85 % todavía requiere pruebas reales con expedientes completos.
+La publicación utiliza el adaptador Supabase descrito abajo, con permisos verificados y guardado compartido. SQLite sigue disponible para pruebas aisladas. No hay aprobación/emisión oficial, dimensionamiento completo de circuitos, planos geográficos, exportación DXF ni edición libre. El objetivo de reducción de tiempo del 85 % todavía requiere pruebas reales con expedientes completos.
 
 ### Diagramas: Fase 1, revisión local
 

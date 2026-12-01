@@ -10,4 +10,3 @@ for(const kind of ['red','zero','location']){const doc=workspace.documents.find(
 writeFileSync(path.join(folder,'SEERSOLAR-ejemplos-plantillas.pdf'),Buffer.from(scenesToPdf(scenes).output('arraybuffer')));
 const ref=workspace.documents.find(d=>d.kind==='zero'&&d.title==='EJEMPLO LOCAL SEERSOLAR'),signature=workspace.signatures.find(s=>s.professionalId===ref.professionalId);if(signature){const snap=store.saveSnapshot(ref.id,ref.revision,signature.id,true,member);writeFileSync(path.join(folder,'SEERSOLAR-muestra-firma-de-prueba.pdf'),Buffer.from(scenesToPdf([store.snapshotScene(snap.id,member)]).output('arraybuffer')));}
 store.logout(token);console.log('PDF y SVG de revisión generados en outputs/diagramas-fase1. Datos ficticios; sin emisión.');
-

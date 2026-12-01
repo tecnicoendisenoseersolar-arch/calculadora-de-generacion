@@ -128,4 +128,3 @@ create policy document_signature_files_insert on storage.objects for insert to a
 -- No usar INSERT de versiones desde el navegador para sustituir la autorizacion transaccional.
 -- Esta propuesta no constituye una migracion lista para despliegue.
 rollback;
-

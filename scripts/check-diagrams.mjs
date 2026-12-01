@@ -29,5 +29,3 @@ assert.throws(()=>v.validateDocument({...doc,date:'2026-02-30'}));assert.throws(
 const pdf=scenesToPdf([store.documentScene(doc.id,null)]);assert.ok(pdf.output().startsWith('%PDF-'));assert.ok(pdf.output().includes('/Font'),'PDF preserves text objects');
 store.logout(token);assert.equal(store.memberFor(token),null);process.env.VERCEL='1';assert.throws(()=>store.workspace(admin),/solo está habilitado/);delete process.env.VERCEL;
 console.log(`PASS: ${cases} template combinations, sheet segregation, project reuse, private field redaction, role-bound signatures, explicit consent, CAS, immutable history, SVG escaping, PDF vectors and production guard.`);
-
-
